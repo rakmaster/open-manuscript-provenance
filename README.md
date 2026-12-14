@@ -28,3 +28,7 @@ The same maintainer runs this project, Wordmill and Manuscript Witness. The form
 Commercial and proprietary implementations are welcome. The [specification](SPEC.md) uses [CC BY 4.0](LICENSE-CC-BY-4.0). Code and test fixtures use [Apache 2.0](LICENSE-APACHE-2.0).
 
 See the [license map](LICENSE), [implementation policy](IMPLEMENTATION-POLICY.md), [contributor patent policy](PATENT-POLICY.md) and [contribution guidelines](CONTRIBUTING.md).
+
+## Writing history
+
+The optional [H1 draft](HISTORY.md) defines editing events, offline branches and merges. Run `node examples/history/check.mjs` to exercise the [history example](examples/history/).

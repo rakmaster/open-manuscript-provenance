@@ -111,3 +111,7 @@ For draft 0.1 the following rules resolve ambiguities in the preceding sections.
 - Receipt ordering comes from seq. A clock regression MUST be flagged and elapsed time claims across the regression suppressed. A receipt time records witness acceptance, never an inferred writing date.
 
 The [two-receipt example](examples/) fixes the byte conventions for a draft followed by an export. It contains no independent timestamp. A conforming implementation must also handle the validation rules outside that example.
+
+### 10. Optional writing history
+
+[H1](HISTORY.md) defines a draft artifact containing a revision graph and the digest of the following export. This profile uses two ordinary 0.1 checkpoints. A base verifier makes no claim about the artifact's meaning. History verification requires the additional H1 checks.
