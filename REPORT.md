@@ -87,3 +87,5 @@ Get consent before sharing history or activity. Keep private reports access-cont
 Only claim a level for the checked evidence. Do not certify a person, book's originality, software product or service as “OMP Certified”. The [implementation policy](IMPLEMENTATION-POLICY.md) remains in effect. Independent product conformance testing would require separate governance.
 
 See the [example publisher decision and tests](examples/publisher/).
+
+A publisher may additionally require [L1 longitudinal provenance](LONGITUDINAL.md). Report and enforce it separately. E3 alone establishes no progression across snapshots.

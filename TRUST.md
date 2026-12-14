@@ -68,3 +68,5 @@ Require every witness decision and all base checks for a trusted chain. Report t
 Archive canonical receipts, DER tokens, signer chains, signed status evidence, policy snapshots and verification results. Reassess before algorithms or credentials age out. OMP 0.1 has no interoperable renewal envelope. Preserve originals and disclose archival limitations. Replacing a token with a later one cannot recreate an earlier date. Independent timestamps alone do not expose conflicting witness histories.
 
 See the [local conformance exercises](examples/trust/) for token transport and decision boundaries.
+
+[L1](LONGITUDINAL.md) uses both edges of T1 uncertainty intervals to compare token issuance times across snapshots. Only the upper edge bounds receipt existence.

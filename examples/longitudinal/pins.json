@@ -1,0 +1,9 @@
+{
+  "issuer": "https://witness.example",
+  "keys": [
+    {
+      "kid": "l1-test",
+      "key": "2faIl-kNXlo5xTeZKamwZGJFSe8Kv_7L0J9ylQdvxM4"
+    }
+  ]
+}

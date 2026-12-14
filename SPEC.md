@@ -127,3 +127,7 @@ The [two-receipt example](examples/) fixes the byte conventions for a draft foll
 ### 13. Publisher reports and evidence certification
 
 [P1](REPORT.md) assigns a level to a specific submission under a named trust policy. It keeps independent timing, client disclosures and publisher requirements separate. It adds no package fields.
+
+### 14. Longitudinal provenance
+
+[L1](LONGITUDINAL.md) selects multiple H1 pairs from one chain using a separate disclosure index. It checks continuity and separation of independent timestamp observations without changing the package format or P1 levels.

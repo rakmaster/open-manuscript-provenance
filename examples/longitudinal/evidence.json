@@ -1,0 +1,134 @@
+{
+  "version": "0.1",
+  "receipts": [
+    {
+      "body": {
+        "version": "0.1",
+        "issuer": "https://witness.example",
+        "kid": "l1-test",
+        "project": "STkW5X_vas0D2_W1oLsIwA",
+        "seq": 1,
+        "previous": null,
+        "commitment": "CMZEdCFyYSR4AURA807WlpNsUMwoZN37dm6Gp99GDes",
+        "received": "2026-01-15T12:00:01Z"
+      },
+      "sig": "HXMpoJWFZ5HzXFTa86s12Pw3k0Lhc70HGWsMMKK0m2GtIejHW995Q4X2AeXM7z_ipqHZ9VLTXAhElvumnKXdCg"
+    },
+    {
+      "body": {
+        "version": "0.1",
+        "issuer": "https://witness.example",
+        "kid": "l1-test",
+        "project": "STkW5X_vas0D2_W1oLsIwA",
+        "seq": 2,
+        "previous": "z-3JiSY7yQjmrs5k5wu1eGOdEd2FwBsAKqvmBr7UqSc",
+        "commitment": "yPLTvUGV_U-HNBnS3r-3uq6ncheo59V0EhISDRgQT6Y",
+        "received": "2026-01-15T12:00:02Z"
+      },
+      "sig": "z9tHfBAMDJUoa7QbEkEGnHoN1zH62bUXR7UtbXBU0igq3YBrAAvwUC0qWAEx0xdI37J6RV02dzij_lHUZfcgAg"
+    },
+    {
+      "body": {
+        "version": "0.1",
+        "issuer": "https://witness.example",
+        "kid": "l1-test",
+        "project": "STkW5X_vas0D2_W1oLsIwA",
+        "seq": 3,
+        "previous": "Eisyo3ENw6boyH6a5joKgmPO-9Hp3hz8pJFgBTZUqgM",
+        "commitment": "qoztomin5A37p2m9sYJGOhEI6U130Uz6Cxu4XVApHX0",
+        "received": "2026-02-15T12:00:03Z"
+      },
+      "sig": "Hu2wlAywFe0sdEJSxexK9mgTc4H3LqQbE2H-toKKI4gmrDAqukgfpnanXCD97q179f1VUMOth6rG3u-ha6aYDQ"
+    },
+    {
+      "body": {
+        "version": "0.1",
+        "issuer": "https://witness.example",
+        "kid": "l1-test",
+        "project": "STkW5X_vas0D2_W1oLsIwA",
+        "seq": 4,
+        "previous": "RPfQKU1sdivs5gwN63EYVW7BhHYeixfVdoWmmrO6uFo",
+        "commitment": "UFSaUNC7-A_OO4WbV30c7nMRbF9DomfH0kR9SMoZ5aQ",
+        "received": "2026-02-15T12:00:04Z"
+      },
+      "sig": "MXn4ElznxTKuewtrgQCy3XX8YnpLAOocYIjJUgiLeaC50kY2W-cEMq4ctN1XE6NqEkkNOFkeynWnSniIwrIYCw"
+    },
+    {
+      "body": {
+        "version": "0.1",
+        "issuer": "https://witness.example",
+        "kid": "l1-test",
+        "project": "STkW5X_vas0D2_W1oLsIwA",
+        "seq": 5,
+        "previous": "eJMCrbAiWosrR6Z2zA7Jmr_UaRalIzOyNS0nPcGz1BE",
+        "commitment": "soLCTgKpOHJYegQk5qQyvo5cKKqmTrnr7bJ-l4N3ZkY",
+        "received": "2026-03-15T12:00:05Z"
+      },
+      "sig": "iYj22tZ1gamILDWgdunBANx3PuKi67GSzX_AOI1LqwbxuR7yt3goM72J6vn8lpcTsLVOLGvK1vWiHH_ujMh6Cg"
+    },
+    {
+      "body": {
+        "version": "0.1",
+        "issuer": "https://witness.example",
+        "kid": "l1-test",
+        "project": "STkW5X_vas0D2_W1oLsIwA",
+        "seq": 6,
+        "previous": "2ANyrai0kK6pMsdwZNeieVBU983n2Wg_SSCojs807OU",
+        "commitment": "OOhkn3soiFASMBouA0L2P6749DnzRNVKqoBKbASaRv0",
+        "received": "2026-03-15T12:00:06Z"
+      },
+      "sig": "4s4ZbgRgJaPlXBnsw_lVuh2_nUUPsSOsn8KP7Juvi2KS60jQfuLtMklXQiwCaCusoQnOPlIuZ4oKj2e_8nZ9Bg"
+    }
+  ],
+  "openings": [
+    {
+      "project": "STkW5X_vas0D2_W1oLsIwA",
+      "seq": 1,
+      "nonce": "xKQJCt_ccm2yU3GqXS4egTemF3Dk5WxrJCH2s9ZEdHo",
+      "kind": "draft",
+      "file_hash": "p65jRyG8BBNK8SXWpKaKlJ3APev5-tFSkPF-FbL7e6s",
+      "stats": null
+    },
+    {
+      "project": "STkW5X_vas0D2_W1oLsIwA",
+      "seq": 2,
+      "nonce": "4XAx0O9tU5ssSPR5fp-tqqRzV2Gl6fLpVEmK9ETyVb4",
+      "kind": "export",
+      "file_hash": "-oaQItiA-EgkK1BU2hVg1yDfCa0CFjqvb9A5jTYPEJM",
+      "stats": null
+    },
+    {
+      "project": "STkW5X_vas0D2_W1oLsIwA",
+      "seq": 3,
+      "nonce": "rSJtM26XRWOSYx5ioT7VDQwrudX-DWAYTcFEYrf_xs4",
+      "kind": "draft",
+      "file_hash": "7bcYBgDu_pUQ58O4ud7Unl-lp32Qk246N0XdmqS7kLs",
+      "stats": null
+    },
+    {
+      "project": "STkW5X_vas0D2_W1oLsIwA",
+      "seq": 4,
+      "nonce": "iZFB-MVaJJhsKD-h6kTNKy1wjJ-EyYhmDIi1WOMDVtI",
+      "kind": "export",
+      "file_hash": "WiMQyslfQ1jpZLwavZpFpGkY8KbX-sVNKWsZ1iZ3L5g",
+      "stats": null
+    },
+    {
+      "project": "STkW5X_vas0D2_W1oLsIwA",
+      "seq": 5,
+      "nonce": "OMKY-NlbvxxDKiEQFJz3bjbYieI9oxjnOCsvGKHGrpA",
+      "kind": "draft",
+      "file_hash": "5c1lsxHTtcSPFUwGIZzlg1bCEs7cnoYpBofRP-xDOdI",
+      "stats": null
+    },
+    {
+      "project": "STkW5X_vas0D2_W1oLsIwA",
+      "seq": 6,
+      "nonce": "y7ca0gRbwZ-ahBOCyh6FGFEOmcd5Iruxm3zX0N2tFrk",
+      "kind": "export",
+      "file_hash": "2pnOB7gCnnjxBGRwWpzkW3uNEyh9HqXITWoOeYbStJs",
+      "stats": null
+    }
+  ],
+  "timestamps": []
+}

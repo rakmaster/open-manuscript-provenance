@@ -3,3 +3,6 @@ examples/export.txt -text
 examples/history/history.json -text
 examples/history/export.txt -text
 examples/activity/activity.json -text
+examples/longitudinal/*.txt -text
+examples/longitudinal/*.h1.json -text
+examples/longitudinal/index.json -text
