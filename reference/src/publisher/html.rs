@@ -117,7 +117,7 @@ impl Report<'_> {
         }
         writeln!(
             page,
-            "<h2>Submitted file</h2><p>Comparison · {:?}</p><p>File SHA-256 · <code>{}</code></p><p>Expected · <code>{}</code></p><p>Package · <code>{}</code></p><h2>Witness and independent time</h2>",
+            "<h2>Submitted file</h2><p>Local digest comparison · {:?}</p><p>File SHA-256 · <code>{}</code></p><p>Expected · <code>{}</code></p><p>Package · <code>{}</code></p><h2>Witness and independent time</h2>",
             self.subject.comparison,
             esc(self.subject.actual.as_deref().unwrap_or("Unavailable")),
             esc(self.subject.expected.as_deref().unwrap_or("Unavailable")),

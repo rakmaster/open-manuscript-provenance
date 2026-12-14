@@ -304,34 +304,59 @@ fn check_chain(p: &Package, pins: Pins, strict: bool) -> Result<ChainChecks> {
     })
 }
 type Openings<'a> = HashMap<u64, &'a Opening>;
-fn check_openings(p: &Package) -> Result<Openings<'_>> {
-    let project = &p.receipts.first().context("no receipts")?.body.project;
-    let n = p.receipts.len() as u64;
+// Keep independently verified openings available for diagnostic checks.
+// A duplicate sequence is ambiguous even if one opening validates.
+fn inspect_openings(p: &Package) -> (Openings<'_>, Vec<String>) {
     let mut openings = HashMap::new();
+    let mut errors = vec![];
+    let mut seen = std::collections::HashSet::new();
     for o in &p.openings {
-        ensure!(
-            (1..=n).contains(&o.seq) && openings.insert(o.seq, o).is_none(),
-            "duplicate or out-of-range opening"
-        );
-        ensure!(
-            o.project == *project && matches!(o.kind.as_str(), "draft" | "export"),
-            "bad opening project or kind"
-        );
-        binary::<32>(&o.nonce)?;
-        binary::<32>(&o.file_hash)?;
-        if let Some(s) = &o.stats {
-            ensure!(
-                [s.typed, s.pasted, s.imported, s.deleted]
-                    .into_iter()
-                    .all(|v| v <= MAX),
-                "unsafe stat"
-            )
+        if !seen.insert(o.seq) {
+            openings.remove(&o.seq);
+            errors.push(format!("duplicate opening {}", o.seq));
+            continue;
         }
+        match check_opening(p, o) {
+            Ok(()) => {
+                openings.insert(o.seq, o);
+            }
+            Err(err) => errors.push(format!("opening {}: {err}", o.seq)),
+        }
+    }
+    (openings, errors)
+}
+fn check_opening(p: &Package, o: &Opening) -> Result<()> {
+    let project = &p.receipts.first().context("no receipts")?.body.project;
+    ensure!(
+        (1..=p.receipts.len() as u64).contains(&o.seq),
+        "out-of-range opening"
+    );
+    ensure!(
+        o.project == *project && matches!(o.kind.as_str(), "draft" | "export"),
+        "bad opening project or kind"
+    );
+    binary::<32>(&o.nonce)?;
+    binary::<32>(&o.file_hash)?;
+    if let Some(s) = &o.stats {
         ensure!(
-            hash(tagged("checkpoint", o)?) == p.receipts[o.seq as usize - 1].body.commitment,
-            "opening {}: commitment mismatch",
-            o.seq
-        );
+            [s.typed, s.pasted, s.imported, s.deleted]
+                .into_iter()
+                .all(|v| v <= MAX),
+            "unsafe stat"
+        )
+    }
+    ensure!(
+        hash(tagged("checkpoint", o)?) == p.receipts[o.seq as usize - 1].body.commitment,
+        "commitment mismatch"
+    );
+
+    Ok(())
+}
+fn check_openings(p: &Package) -> Result<Openings<'_>> {
+    let n = p.receipts.len() as u64;
+    let (openings, errors) = inspect_openings(p);
+    if let Some(err) = errors.first() {
+        anyhow::bail!("{err}")
     }
     let last = openings.get(&n).context("missing final opening")?;
     ensure!(last.kind == "export", "final opening must be export");

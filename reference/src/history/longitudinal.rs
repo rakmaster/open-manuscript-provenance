@@ -80,8 +80,20 @@ pub struct Report<'a> {
     pub gate_blockers: Vec<&'static str>,
     pub intake_eligible: bool,
 }
+/// Trust in this H1 pair, separate from timing and cross-point progression.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Binding {
+    Verified,
+    Incomplete,
+    Inconsistent,
+    Untrusted,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Point {
+    pub binding: Binding,
+    pub local_digest_match: Option<bool>,
     pub seq: u64,
     pub received: String,
     pub direct_status: &'static str,
@@ -245,11 +257,15 @@ pub fn report<'a>(
         gate_blockers: vec![],
         intake_eligible: false,
     };
-    let Some(index) = s.index else {
+    if s.index.is_none() {
         out.issue(NotDemonstrated, "requested index missing");
-        out.gate();
-        return Ok(out);
-    };
+    }
+    if out.p1.subject.comparison == publisher::Check::Failed {
+        out.issue(Inconsistent, "submitted export mismatch");
+    }
+    if out.p1.history_status == publisher::Check::Failed {
+        out.issue(Inconsistent, "final H1 failed verification");
+    }
     let Some(t) = out.p1.trust.take() else {
         out.issue(
             if out.p1.base == publisher::Check::Unresolved {
@@ -263,10 +279,38 @@ pub fn report<'a>(
         return Ok(out);
     };
     let pkg = pkg?;
-    let digest = hash(canonical(&pkg)?);
-    match Index::parse(index, n, &digest) {
-        Err(e) => out.issue(Inconsistent, format!("index: {e}")),
-        Ok(i) => out.inspect(&pkg, &s, &i, &t)?,
+    for r in &t.receipts {
+        if r.signature == "invalid" || r.link != "valid" || r.timestamp.status == "invalid" {
+            out.issue(Inconsistent, format!("receipt {} failed integrity", r.seq))
+        }
+        match r.witness {
+            "accepted" => (),
+            "unresolved" => out.issue(Undetermined, format!("{}: {}", r.seq, r.reason)),
+            _ => out.issue(NotDemonstrated, format!("{}: {}", r.seq, r.reason)),
+        }
+        if r.seq > 1 && r.received == t.receipts[r.seq as usize - 2].received {
+            out.warnings
+                .push(format!("{}: identical witness time", r.seq))
+        }
+    }
+
+    let (openings, errors) = crate::inspect_openings(&pkg);
+    for error in errors {
+        out.issue(Inconsistent, error);
+    }
+    if let Some(last) = openings.get(&n) {
+        if last.kind != "export" {
+            out.issue(Inconsistent, "invalid final opening");
+        }
+    } else {
+        out.issue(NotDemonstrated, "final opening unavailable");
+    }
+    if let Some(index) = s.index {
+        let digest = hash(canonical(&pkg)?);
+        match Index::parse(index, n, &digest) {
+            Err(e) => out.issue(Inconsistent, format!("index: {e}")),
+            Ok(i) => out.inspect(&pkg, &s, &i, &t, &openings)?,
+        }
     }
     out.p1.trust = Some(t);
     out.gate();
@@ -280,6 +324,7 @@ impl Report<'_> {
         s: &Submission<'_>,
         index: &Index,
         t: &trust::Report,
+        openings: &crate::Openings,
     ) -> Result<()> {
         let n = pkg.receipts.len() as u64;
         for q in s.histories.keys().chain(s.files.keys()) {
@@ -287,42 +332,12 @@ impl Report<'_> {
                 self.issue(Inconsistent, format!("unselected artifact {q}"))
             }
         }
-        for r in &t.receipts {
-            if r.signature == "invalid" || r.link != "valid" || r.timestamp.status == "invalid" {
-                self.issue(Inconsistent, format!("receipt {} failed integrity", r.seq))
-            }
-            match r.witness {
-                "accepted" => (),
-                "unresolved" => self.issue(Undetermined, format!("{}: {}", r.seq, r.reason)),
-                _ => self.issue(NotDemonstrated, format!("{}: {}", r.seq, r.reason)),
-            }
-            if r.seq > 1 && r.received == t.receipts[r.seq as usize - 2].received {
-                self.warnings
-                    .push(format!("{}: identical witness time", r.seq))
-            }
-        }
-        if self.p1.subject.comparison == publisher::Check::Failed {
-            self.issue(Inconsistent, "submitted export mismatch");
-        }
-        let openings = match crate::check_openings(pkg) {
-            Ok(o) => o,
-            Err(e) => {
-                self.issue(
-                    if pkg.openings.iter().any(|o| o.seq == n) {
-                        Inconsistent
-                    } else {
-                        NotDemonstrated
-                    },
-                    e.to_string(),
-                );
-                return Ok(());
-            }
-        };
+        let disclosed: HashSet<_> = pkg.openings.iter().map(|o| o.seq).collect();
         let mut previous = None;
         let mut digests = HashSet::new();
         let mut heads = HashSet::new();
         let mut cursor = 1;
-        let mut work = 0usize;
+
         for &q in &index.exports {
             if cursor < q - 1 {
                 self.unselected_ranges.push([cursor, q - 2]);
@@ -331,6 +346,8 @@ impl Report<'_> {
             let r = &t.receipts[q as usize - 1];
             let ts = &r.timestamp;
             let mut point = Point {
+                binding: Binding::Incomplete,
+                local_digest_match: None,
                 seq: q,
                 received: r.received.clone(),
                 direct_status: ts.status,
@@ -370,88 +387,142 @@ impl Report<'_> {
                     format!("{q}: {}", ts.reason),
                 );
             }
-            let Some(e) = openings.get(&q) else {
-                self.issue(NotDemonstrated, format!("{q}: missing opening"));
-                self.points.push(point);
-                continue;
-            };
-            if e.kind != "export" || e.stats.is_some() {
-                self.issue(Inconsistent, format!("{q}: invalid H1 pair"));
-            }
-            point.export_hash = Some(e.file_hash.clone());
-            if !digests.insert(&e.file_hash) {
-                self.issue(NotDemonstrated, format!("{q}: repeated export digest"))
-            }
-            match s.files.get(&q) {
-                None if q == n => self.issue(NotDemonstrated, "submitted file missing"),
-                None => point.file = "digest only",
-                Some(bytes) if hash(bytes) != e.file_hash => {
-                    point.file = "bytes mismatched";
-                    self.issue(Inconsistent, format!("{q}: file mismatch"));
+            let draft = openings.get(&(q - 1)).copied();
+            let export = openings.get(&q).copied();
+            let mut conflict = false;
+            for (opening, kind, seq) in [(draft, "draft", q - 1), (export, "export", q)] {
+                match opening {
+                    None if disclosed.contains(&seq) => {
+                        conflict = true;
+                    }
+                    None => self.issue(NotDemonstrated, format!("{q}: {kind} opening unavailable")),
+                    Some(o) if o.kind != kind || o.stats.is_some() => {
+                        conflict = true;
+                        self.issue(Inconsistent, format!("{q}: invalid {kind} opening"));
+                    }
+                    _ => (),
                 }
-                Some(bytes) => {
-                    point.file = "bytes matched";
-                    if q != n
-                        && self.requirements.plain_text
-                        && self.p1.subject.comparison == publisher::Check::Passed
-                    {
-                        let last = s.files[&n];
-                        work = work.saturating_add(last.len()).saturating_add(bytes.len());
-                        if work <= 128 * 1024 * 1024 {
-                            point.comparison = compare(bytes, last)
-                        } else {
-                            self.warnings
-                                .push(format!("{q}: optional text comparison work limit"))
-                        }
+            }
+            let file = s.files.get(&q);
+            if q == n && file.is_none() {
+                self.issue(NotDemonstrated, "submitted file missing");
+            }
+            if let Some(e) = export {
+                point.export_hash = Some(e.file_hash.clone());
+                if !digests.insert(&e.file_hash) {
+                    self.issue(NotDemonstrated, format!("{q}: repeated export digest"))
+                }
+                if let Some(bytes) = file {
+                    let matched = hash(bytes) == e.file_hash;
+                    point.local_digest_match = Some(matched);
+                    if !matched {
+                        point.file = "bytes mismatched";
+                        conflict = true;
+                        self.issue(Inconsistent, format!("{q}: file mismatch"));
                     }
                 }
             }
-            let Some(d) = openings.get(&(q - 1)) else {
-                self.issue(NotDemonstrated, format!("{q}: missing H1 opening"));
-                self.points.push(point);
-                continue;
-            };
-            if d.kind != "draft" || d.stats.is_some() {
-                self.issue(Inconsistent, format!("{q}: invalid draft opening"));
-                self.points.push(point);
-                continue;
-            }
-            if let Some(bytes) = s.histories.get(&q) {
-                let checked = || {
-                    ensure!(hash(bytes) == d.file_hash, "H1 digest mismatch");
-                    history::validate(bytes, &d.project, &e.file_hash)
-                };
-                match checked() {
-                    Err(err) => self.issue(Inconsistent, format!("{q}: {err}")),
+
+            // Check the draft commitment even when the export opening is absent.
+            // A supplied graph can also contradict an available export independently.
+            let graph = if let Some(bytes) = s.histories.get(&q) {
+                if draft.is_some_and(|d| hash(bytes) != d.file_hash) {
+                    conflict = true;
+                    self.issue(Inconsistent, format!("{q}: H1 digest mismatch"));
+                }
+                match history::validate_graph(bytes, &pkg.receipts[0].body.project) {
+                    Err(err) => {
+                        conflict = true;
+                        self.issue(Inconsistent, format!("{q}: {err}"));
+                        None
+                    }
                     Ok((summary, h)) => {
-                        if !heads.insert(h.head.clone()) {
-                            self.issue(NotDemonstrated, format!("{q}: repeated head"))
+                        if export.is_some_and(|e| h.export_hash != e.file_hash) {
+                            conflict = true;
+                            self.issue(Inconsistent, format!("{q}: H1 export mismatch"));
                         }
-                        if let Some((prior, a)) = &previous {
-                            match transition(a, &h) {
-                                Ok(count)
-                                    if self.points.last().is_some_and(|p| p.seq == *prior) =>
-                                {
-                                    point.newly_disclosed_revisions = Some(count)
-                                }
-                                Ok(_) => (),
-                                Err(err) => {
-                                    self.issue(Inconsistent, format!("{prior} to {q}: {err}"))
-                                }
-                            }
+                        if export.is_none() && file.is_some_and(|b| hash(b) != h.export_hash) {
+                            conflict = true;
+                            self.issue(
+                                Inconsistent,
+                                format!("{q}: supplied file differs from H1 export digest"),
+                            );
                         }
-                        if t.trusted_chain {
-                            point.history = Some(h.history.clone());
-                            point.head = Some(h.head.clone());
-                            point.graph = Some(summary);
-                        }
-                        previous = Some((q, h));
+                        Some((summary, h))
                     }
                 }
             } else {
-                self.issue(NotDemonstrated, format!("{q}: missing H1"))
+                self.issue(NotDemonstrated, format!("{q}: missing H1"));
+                None
+            };
+            point.binding = if conflict {
+                Binding::Inconsistent
+            } else if draft.is_none()
+                || export.is_none()
+                || graph.is_none()
+                || (q == n && file.is_none())
+            {
+                Binding::Incomplete
+            } else if !t.trusted_chain {
+                Binding::Untrusted
+            } else {
+                Binding::Verified
+            };
+            if let Some((summary, h)) = graph {
+                if !heads.insert(h.head.clone()) {
+                    self.issue(NotDemonstrated, format!("{q}: repeated head"))
+                }
+                if let Some((prior, a, verified)) = &previous {
+                    match transition(a, &h) {
+                        Ok(count)
+                            if *verified
+                                && point.binding == Binding::Verified
+                                && self.points.last().is_some_and(|p| p.seq == *prior) =>
+                        {
+                            point.newly_disclosed_revisions = Some(count)
+                        }
+                        Ok(_) => (),
+                        Err(err) => self.issue(Inconsistent, format!("{prior} to {q}: {err}")),
+                    }
+                }
+                if point.binding == Binding::Verified {
+                    point.file = if file.is_some() {
+                        "bytes matched"
+                    } else {
+                        "digest only"
+                    };
+                    point.history = Some(h.history.clone());
+                    point.head = Some(h.head.clone());
+                    point.graph = Some(summary);
+                }
+                previous = Some((q, h, point.binding == Binding::Verified));
             }
             self.points.push(point);
+        }
+        // Both endpoints must be authenticated before releasing text comparisons.
+        if self.requirements.plain_text
+            && self
+                .points
+                .last()
+                .is_some_and(|p| p.binding == Binding::Verified)
+        {
+            let last = s.files[&n];
+            let mut work = 0usize;
+            for p in &mut self.points {
+                if p.seq == n || p.binding != Binding::Verified {
+                    continue;
+                }
+                let Some(bytes) = s.files.get(&p.seq) else {
+                    continue;
+                };
+                work = work.saturating_add(last.len()).saturating_add(bytes.len());
+                if work <= 128 * 1024 * 1024 {
+                    p.comparison = compare(bytes, last)
+                } else {
+                    self.warnings
+                        .push(format!("{}: optional text comparison work limit", p.seq))
+                }
+            }
         }
         self.timing();
         Ok(())
@@ -501,6 +572,147 @@ mod tests {
     fn policy() -> trust::Policy {
         trust::Policy::parse(include_bytes!("../../l1-example-policy.json")).unwrap()
     }
+    fn changed_package<'a>(policy: &'a trust::Policy, mut pkg: Package, wrong: bool) -> Report<'a> {
+        pkg.openings.retain(|o| o.seq != 4);
+        let raw = canonical(&pkg).unwrap();
+        let mut i: Index = parse_object(IDX).unwrap();
+        i.package_hash = hash(&raw);
+        let bytes = canonical(&i).unwrap();
+        let mut s = fixture();
+        if wrong {
+            s.histories.insert(4, s.histories[&2]);
+        }
+        report(
+            &raw,
+            Submission {
+                index: Some(&bytes),
+                ..s
+            },
+            policy,
+            trust::instant("2026-05-01T00:00:00Z").unwrap(),
+            None,
+            Requirements::default(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn independent_conflicts_outweigh_missing_openings() {
+        let p = policy();
+        let missing = changed_package(&p, parse_object(PKG).unwrap(), false);
+        assert_eq!(missing.outcome, NotDemonstrated);
+        assert_eq!(missing.points[1].binding, Binding::Incomplete);
+        let mixed = changed_package(&p, parse_object(PKG).unwrap(), true);
+        assert_eq!(mixed.outcome, Inconsistent);
+        assert_eq!(mixed.p1.level, Some(publisher::Level::E1));
+        assert_eq!(mixed.points[1].binding, Binding::Inconsistent);
+        assert!(mixed.points[2].newly_disclosed_revisions.is_none());
+        let page = mixed.html().unwrap();
+        for reason in ["4: export opening unavailable", "4: H1 digest mismatch"] {
+            assert!(mixed.reasons.iter().any(|r| r == reason));
+            assert!(page.contains(reason));
+        }
+        let mut pkg: Package = parse_object(PKG).unwrap();
+        pkg.openings.retain(|o| o.seq != 6);
+        pkg.openings[0].file_hash = hash(b"changed");
+        let r = changed_package(&p, pkg, false);
+        assert_eq!(r.outcome, Inconsistent);
+        assert!(r.reasons.iter().any(|r| r.contains("commitment mismatch")));
+        assert!(
+            r.reasons
+                .iter()
+                .any(|r| r.contains("final opening unavailable"))
+        );
+        assert_eq!(r.points.len(), 3);
+        assert_eq!(r.points[0].binding, Binding::Inconsistent);
+        assert_eq!(r.points[2].binding, Binding::Incomplete);
+    }
+
+    #[test]
+    fn no_index_preserves_base_mismatch() {
+        let p = policy();
+        let mut s = fixture();
+        s.index = None;
+        s.files.insert(6, b"changed");
+        let r = run(&p, s);
+        assert_eq!(r.outcome, Inconsistent);
+        assert!(r.reasons.iter().any(|r| r == "requested index missing"));
+        assert!(r.reasons.iter().any(|r| r == "submitted export mismatch"));
+    }
+
+    #[test]
+    fn untrusted_chain_suppresses_derived_evidence() {
+        for mode in ["unknown", "denied", "stale", "accepted"] {
+            let mut raw = serde_json::to_value(policy()).unwrap();
+            match mode {
+                "unknown" => raw["keys"] = serde_json::json!([]),
+                "denied" => raw["keys"][0]["status"] = "denied".into(),
+                "stale" => raw["max_age_seconds"] = 1.into(),
+                _ => (),
+            }
+            let p = trust::Policy::parse(&canonical(&raw).unwrap()).unwrap();
+            let r = report(
+                PKG,
+                fixture(),
+                &p,
+                trust::instant("2026-05-01T00:00:00Z").unwrap(),
+                None,
+                Requirements {
+                    plain_text: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let page = r.html().unwrap();
+            let json = serde_json::to_value(&r).unwrap();
+            assert_eq!(json["points"][0]["local_digest_match"], true);
+            if mode == "accepted" {
+                assert_eq!(json["points"][0]["binding"], "verified");
+                assert_eq!(json["points"][0]["comparison"]["common"], 1);
+                assert!(page.contains("2 files matched at verified checkpoints"));
+            } else {
+                assert!(
+                    r.points
+                        .iter()
+                        .all(|point| point.binding == Binding::Untrusted
+                            && point.file == "unresolved"
+                            && point.comparison.is_none()
+                            && point.graph.is_none()
+                            && point.head.is_none()
+                            && point.newly_disclosed_revisions.is_none())
+                );
+                assert_eq!(json["points"][0]["binding"], "untrusted");
+                assert!(page.contains("Local digest match only"));
+                assert!(page.contains("0 files matched at verified checkpoints"));
+                assert!(
+                    !page.contains("Common lines") && !page.contains("Newly disclosed revisions ·")
+                );
+            }
+        }
+    }
+    #[test]
+    fn text_requires_two_bound_pairs() {
+        let p = policy();
+        for q in [2, 6] {
+            let mut s = fixture();
+            s.histories.remove(&q);
+            let r = report(
+                PKG,
+                s,
+                &p,
+                trust::instant("2026-05-01T00:00:00Z").unwrap(),
+                None,
+                Requirements {
+                    plain_text: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            assert!(r.points[0].comparison.is_none());
+            assert_eq!(r.outcome, NotDemonstrated);
+        }
+    }
+
     #[test]
     fn signed_disclosure() {
         let policy = policy();

@@ -87,7 +87,7 @@ impl Report<'_> {
         writeln!(
             page,
             "<h2>Disclosure</h2><p>Project · <code>{}</code><br>Index SHA-256 · <code>{}</code></p>
- <p>{} checkpoints reported · {} files matched</p>",
+ <p>{} checkpoints reported · {} files matched at verified checkpoints</p>",
             value(subject.project.as_deref()),
             value(self.index_digest.as_deref()),
             self.points.len(),
@@ -119,18 +119,22 @@ impl Point {
     fn write_html(&self, page: &mut String, submitted: bool) -> Result<()> {
         writeln!(
             page,
-            "<article><h3>Export {} · {}</h3><p>File · <b>{}</b><br>Witness claim · {}<br>Direct timestamp · {} · Authority · {}</p>",
+            "<article><h3>Export {} · {}</h3><p>Checkpoint binding · <b>{:?}</b><br>File · <b>{}</b><br>Witness claim · {}<br>Direct timestamp · {} · Authority · {}</p>",
             self.seq,
             if submitted {
                 "Submitted file"
             } else {
                 "Earlier checkpoint"
             },
+            self.binding,
             esc(self.file),
             esc(&self.received),
             esc(self.direct_status),
             value(self.tsa.as_deref())
         )?;
+        if self.binding != super::Binding::Verified && self.local_digest_match == Some(true) {
+            page.push_str("<p>Local digest match only. Checkpoint not authenticated.</p>");
+        }
         if let Some([lo, hi]) = self.interval {
             writeln!(page, "<p>Issuance window · {} to {}</p>", lo, hi)?;
         }

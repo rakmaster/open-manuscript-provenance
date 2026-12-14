@@ -50,11 +50,19 @@ pub(super) fn validate(
     project: &str,
     export: &str,
 ) -> Result<(HistorySummary, History)> {
+    let (summary, h) = validate_graph(bytes, project)?;
+    ensure!(h.export_hash == export, "wrong history export");
+    Ok((summary, h))
+}
+
+// Structural validity alone never establishes a receipt binding.
+fn validate_graph(bytes: &[u8], project: &str) -> Result<(HistorySummary, History)> {
     let h: History = serde_json::from_slice(bytes)?;
+    binary::<32>(&h.export_hash)?;
     ensure!(canonical(&h)? == bytes, "noncanonical H1");
     ensure!(
-        h.version == "omp-history/1" && h.project == project && h.export_hash == export,
-        "wrong history version, project or export"
+        h.version == "omp-history/1" && h.project == project,
+        "wrong history version or project"
     );
     binary::<16>(&h.history)?;
     let mut nodes: HashMap<&str, u64> = HashMap::new();
