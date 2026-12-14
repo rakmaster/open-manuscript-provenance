@@ -40,3 +40,7 @@ The optional [S1 draft](ACTIVITY.md) defines editing sessions, disclosure covera
 ## Timestamping and witness trust
 
 The [T1 discussion draft](TRUST.md) separates witness identity, independent time evidence and publisher acceptance. The [local exercises](examples/trust/) use a temporary test authority and synthetic policy decisions.
+
+## Publisher reports
+
+The [P1 discussion draft](REPORT.md) defines three evidence levels and a separate publisher policy result. Run `node examples/publisher/check.mjs` for the [decision examples](examples/publisher/). No level certifies human authorship.

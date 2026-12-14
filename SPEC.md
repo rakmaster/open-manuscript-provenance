@@ -123,3 +123,7 @@ The [two-receipt example](examples/) fixes the byte conventions for a draft foll
 ### 12. Independent timing and trust
 
 [T1](TRUST.md) specifies issuer key selection, rotation, incident handling, timestamp verification and reporting under a publisher-selected policy. An independent time bound applies to the signed receipt. It cannot certify the witness clock or client activity dates.
+
+### 13. Publisher reports and evidence certification
+
+[P1](REPORT.md) assigns a level to a specific submission under a named trust policy. It keeps independent timing, client disclosures and publisher requirements separate. It adds no package fields.

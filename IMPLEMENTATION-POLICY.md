@@ -15,3 +15,5 @@ See the [licensing overview](LICENSE) and [patent policy](PATENT-POLICY.md). Ind
 Describe the version and functions you actually support. For example, “Checks OMP draft 0.1 export signatures” identifies a specific capability. Disclose unsupported checks such as independent timestamp validation.
 
 OMP has no official certification program or badge. These policies grant no right to imply endorsement or use a certification mark. Truthful references to the standard are welcome. A valid receipt does not establish human authorship.
+
+The [P1 evidence levels](REPORT.md) describe individual verification results under a publisher's policy. They confer no product certification or endorsement.
