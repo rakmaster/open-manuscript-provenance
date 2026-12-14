@@ -1,3 +1,4 @@
+pub(crate) mod activity;
 use super::{MAX, binary, canonical};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -5,7 +6,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct History {
+pub(crate) struct History {
     version: String,
     history: String,
     project: String,
@@ -43,7 +44,11 @@ pub struct HistorySummary {
     pub client_reported: BTreeMap<String, Counts>,
 }
 
-pub(super) fn validate(bytes: &[u8], project: &str, export: &str) -> Result<HistorySummary> {
+pub(super) fn validate(
+    bytes: &[u8],
+    project: &str,
+    export: &str,
+) -> Result<(HistorySummary, History)> {
     let h: History = serde_json::from_slice(bytes)?;
     ensure!(canonical(&h)? == bytes, "noncanonical H1");
     ensure!(
@@ -118,13 +123,16 @@ pub(super) fn validate(bytes: &[u8], project: &str, export: &str) -> Result<Hist
         tips.len() == 1 && tips.contains(h.head.as_str()),
         "unrelated branch or missing head"
     );
-    Ok(HistorySummary {
-        revisions: nodes.len(),
-        gaps,
-        baseline: h.revisions[0].length,
-        final_length: nodes[h.head.as_str()],
-        client_reported: totals,
-    })
+    Ok((
+        HistorySummary {
+            revisions: nodes.len(),
+            gaps,
+            baseline: h.revisions[0].length,
+            final_length: nodes[h.head.as_str()],
+            client_reported: totals,
+        },
+        h,
+    ))
 }
 
 #[cfg(test)]
@@ -139,6 +147,7 @@ mod tests {
             h["project"].as_str().unwrap(),
             h["export_hash"].as_str().unwrap(),
         )
+        .map(|(summary, _)| summary)
     }
     #[test]
     fn graph_errors() {

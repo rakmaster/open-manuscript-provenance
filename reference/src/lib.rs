@@ -5,6 +5,7 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use chrono::NaiveDateTime;
 use ed25519_dalek::{Signature, VerifyingKey};
 pub use history::HistorySummary;
+pub use history::activity::{ActivityRow, ActivitySummary};
 use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, io::Read};
@@ -116,6 +117,7 @@ pub struct Summary {
     pub disclosed: usize,
     pub clock_regressions: Vec<u64>,
     pub history: Option<HistorySummary>,
+    pub activity: Option<ActivitySummary>,
     pub scope: &'static str,
 }
 
@@ -123,10 +125,25 @@ pub struct Summary {
 /// Pins are an external input. This does not implement T1 or assign P1 levels.
 pub fn verify(
     package: &[u8],
-    mut export: impl Read,
+    export: impl Read,
     pins: &[u8],
     history: Option<&[u8]>,
 ) -> Result<Summary> {
+    verify_with_activity(package, export, pins, history, None)
+}
+
+/// Check S1 only when explicitly supplied. A disclosed activity file requires H1.
+pub fn verify_with_activity(
+    package: &[u8],
+    mut export: impl Read,
+    pins: &[u8],
+    history: Option<&[u8]>,
+    activity: Option<&[u8]>,
+) -> Result<Summary> {
+    ensure!(
+        activity.is_none() || history.is_some(),
+        "S1 requires H1 history"
+    );
     let pins: Pins = parse_object(pins).context("key pins")?;
     let origin = url::Url::parse(&pins.issuer)?;
     ensure!(
@@ -221,17 +238,36 @@ pub fn verify(
     }
     let export_hash = B64.encode(digest.finalize());
     ensure!(export_hash == last.file_hash, "export digest mismatch");
-    let history = history
-        .map(|bytes| {
-            let draft = openings.get(&(n - 1)).context("missing history opening")?;
+    let (history, activity) = if let Some(bytes) = history {
+        let draft = openings.get(&(n - 1)).context("missing history opening")?;
+        ensure!(
+            draft.kind == "draft" && draft.stats.is_none() && last.stats.is_none(),
+            "invalid H1 pair"
+        );
+        ensure!(hash(bytes) == draft.file_hash, "history digest mismatch");
+        let (summary, graph) = history::validate(bytes, project, &export_hash)?;
+        let checked = if let Some(raw) = activity {
+            ensure!(n >= 3, "S1 requires three receipts");
+            let opening = openings.get(&(n - 2)).context("missing activity opening")?;
             ensure!(
-                draft.kind == "draft" && draft.stats.is_none() && last.stats.is_none(),
-                "invalid H1 pair"
+                opening.kind == "draft" && opening.stats.is_none(),
+                "invalid S1 opening"
             );
-            ensure!(hash(bytes) == draft.file_hash, "history digest mismatch");
-            history::validate(bytes, project, &export_hash)
-        })
-        .transpose()?;
+            ensure!(hash(raw) == opening.file_hash, "activity digest mismatch");
+            let receipt = &p.receipts[n as usize - 3].body;
+            Some(history::activity::validate(
+                raw,
+                &graph,
+                &draft.file_hash,
+                &receipt.received[..10],
+            )?)
+        } else {
+            None
+        };
+        (Some(summary), checked)
+    } else {
+        (None, None)
+    };
     Ok(Summary {
         issuer: pins.issuer,
         project: project.clone(),
@@ -240,6 +276,7 @@ pub fn verify(
         disclosed: p.openings.len(),
         clock_regressions,
         history,
-        scope: "Pinned signatures and export integrity only, plus H1 if supplied. No S1, T1, certification or authorship determination.",
+        activity,
+        scope: "Pinned signatures and export integrity, plus H1 and S1 when supplied. Activity is client-reported. No T1, certification or authorship determination.",
     })
 }

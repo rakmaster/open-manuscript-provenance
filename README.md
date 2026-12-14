@@ -47,4 +47,4 @@ The [P1 discussion draft](REPORT.md) defines three evidence levels and a separat
 
 ## Rust reference implementation
 
-The experimental [omp-verify library and command-line tool](reference/) checks OMP 0.1 export integrity against separately supplied public keys and optionally validates H1. It does not yet issue P1 reports or validate independent timestamps.
+The experimental [omp-verify library and command-line tool](reference/) checks OMP 0.1 export integrity against separately supplied public keys and optionally validates H1 histories and S1 activity reports. It does not yet issue P1 reports or validate independent timestamps.

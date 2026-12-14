@@ -130,3 +130,58 @@ fn cli_rejects_wrong_file() {
     assert!(out.stdout.is_empty());
     assert!(String::from_utf8_lossy(&out.stderr).contains("export digest mismatch"));
 }
+
+const ACTIVITY: &[u8] = include_bytes!("../../examples/activity/activity.json");
+#[test]
+fn signed_activity() {
+    let r = omp_verify::verify_with_activity(TRIPLE, FILE, PINS, Some(HISTORY), Some(ACTIVITY))
+        .unwrap();
+    let a = r.activity.unwrap();
+    assert_eq!(
+        (a.eligible, a.assigned, a.unassigned, a.dates),
+        (2, 2, 0, 2)
+    );
+    assert_eq!(a.months["2026-03"].minutes, 2);
+    let totals = a.total.unwrap();
+    assert_eq!(totals.kinds["typed"].added, 3);
+    assert_eq!(totals.kinds["deleted"].removed, 2);
+    assert!(!totals.kinds.contains_key("merge"));
+    assert!(
+        verify(TRIPLE, FILE, PINS, Some(HISTORY))
+            .unwrap()
+            .activity
+            .is_none()
+    );
+}
+#[test]
+fn activity_binding() {
+    let verify_s1 = |package: &[u8], history: Option<&[u8]>, activity: &[u8]| {
+        omp_verify::verify_with_activity(package, FILE, PINS, history, Some(activity))
+            .unwrap_err()
+            .to_string()
+    };
+    assert!(verify_s1(TRIPLE, None, ACTIVITY).contains("requires H1"));
+    assert!(verify_s1(TRIPLE, Some(HISTORY), &ACTIVITY[1..]).contains("activity digest mismatch"));
+    let mut p: Value = serde_json::from_slice(TRIPLE).unwrap();
+    p["openings"].as_array_mut().unwrap().remove(0);
+    assert!(
+        verify_s1(&serde_json::to_vec(&p).unwrap(), Some(HISTORY), ACTIVITY)
+            .contains("missing activity opening")
+    );
+}
+#[test]
+fn activity_cli_requires_history() {
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_omp-verify"))
+        .args([
+            "../examples/activity/evidence.json",
+            "../examples/history/export.txt",
+            "--pins",
+            "example-keys.json",
+            "--activity",
+            "../examples/activity/activity.json",
+        ])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("--history"));
+}

@@ -19,6 +19,9 @@ struct Args {
     /// Check this canonical H1 history against the penultimate opening
     #[arg(long)]
     history: Option<PathBuf>,
+    /// Check S1 sessions and report client-reported editing minutes
+    #[arg(long, requires = "history")]
+    activity: Option<PathBuf>,
 }
 fn metadata(path: &Path) -> Result<Vec<u8>> {
     const LIMIT: u64 = 32 * 1024 * 1024;
@@ -32,11 +35,16 @@ fn metadata(path: &Path) -> Result<Vec<u8>> {
 }
 fn main() -> Result<()> {
     let args = Args::parse();
-    let report = omp_verify::verify(
+    let report = omp_verify::verify_with_activity(
         &metadata(&args.package)?,
         File::open(&args.export).context("opening export")?,
         &metadata(&args.pins)?,
         args.history
+            .as_deref()
+            .map(metadata)
+            .transpose()?
+            .as_deref(),
+        args.activity
             .as_deref()
             .map(metadata)
             .transpose()?
