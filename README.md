@@ -21,4 +21,10 @@ Run `node examples/check.mjs` with Node.js 22 or later. No network or packages a
 
 ## Governance
 
-The same maintainer runs this project, Wordmill and Manuscript Witness. The format does not require either product. Publishers choose their own trust anchors. The specification and example are under review. Licensing and governance are open decisions.
+The same maintainer runs this project, Wordmill and Manuscript Witness. The format does not require either product. Publishers choose their own trust anchors. The specification and example are under review. Long-term governance remains open.
+
+## Licensing and implementation
+
+Commercial and proprietary implementations are welcome. The [specification](SPEC.md) uses [CC BY 4.0](LICENSE-CC-BY-4.0). Code and test fixtures use [Apache 2.0](LICENSE-APACHE-2.0).
+
+See the [license map](LICENSE), [implementation policy](IMPLEMENTATION-POLICY.md), [contributor patent policy](PATENT-POLICY.md) and [contribution guidelines](CONTRIBUTING.md).

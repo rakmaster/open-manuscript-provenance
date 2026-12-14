@@ -1,0 +1,22 @@
+Open Manuscript Provenance (OMP)
+
+The license depends on the material you use.
+
+* CC BY 4.0 applies to SPEC.md, READMEs, documentation and project-authored
+  policy text. See LICENSE-CC-BY-4.0.
+* Apache-2.0 applies to software, reference implementations, code samples
+  (including those embedded in documentation), test vectors, example data
+  and repository configuration. This includes examples/check.mjs,
+  examples/evidence.json and examples/export.txt. See LICENSE-APACHE-2.0.
+
+The license texts themselves and separately identified third-party materials
+retain their own terms. Copyright remains with the respective rights holders.
+
+Suggested credit when sharing the specification:
+"Open Manuscript Provenance, OMP contributors, CC BY 4.0"
+https://github.com/rakmaster/open-manuscript-provenance
+https://creativecommons.org/licenses/by/4.0/
+Identify changes and retain applicable notices as required by the license.
+
+Independent implementations may use any software license. See
+IMPLEMENTATION-POLICY.md and PATENT-POLICY.md for scope and limits.
