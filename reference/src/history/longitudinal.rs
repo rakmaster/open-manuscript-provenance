@@ -1,0 +1,607 @@
+//! L1 evaluates original artifacts under a local policy. No imported verdicts.
+use super::History;
+use crate::{Package, canonical, hash, history, parse_object, publisher, trust};
+use anyhow::{Context, Result, ensure};
+use chrono::{DateTime, TimeDelta, Utc};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Index {
+    version: String,
+    package_hash: String,
+    exports: Vec<u64>,
+}
+
+impl Index {
+    fn parse(raw: &[u8], n: u64, digest: &str) -> Result<Self> {
+        let i: Self = parse_object(raw)?;
+        ensure!(
+            canonical(&i)? == raw && i.version == "omp-longitudinal/1",
+            "invalid or noncanonical L1 index"
+        );
+        ensure!(i.package_hash == digest, "wrong package digest");
+        ensure!(
+            i.exports.len() >= 2
+                && i.exports[0] >= 2
+                && i.exports.last() == Some(&n)
+                && i.exports.windows(2).all(|w| w[1].saturating_sub(w[0]) >= 2),
+            "invalid export selection"
+        );
+        Ok(i)
+    }
+}
+
+/// Sequence keys are supplied by the caller. Reject duplicate keys before insertion.
+#[derive(Default)]
+pub struct Submission<'a> {
+    pub index: Option<&'a [u8]>,
+    pub histories: BTreeMap<u64, &'a [u8]>,
+    pub files: BTreeMap<u64, &'a [u8]>,
+    pub activity: Option<&'a [u8]>,
+}
+
+#[derive(Default, Debug, Serialize)]
+pub struct Requirements {
+    pub minimum_points: usize,
+    pub minimum_seconds: u64,
+    pub require_files: bool,
+    pub delay_tolerance_seconds: Option<u64>,
+    /// Caller identifies all disclosed files as plain manuscript text.
+    pub plain_text: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub enum Outcome {
+    #[serde(rename = "Not evaluated")]
+    NotEvaluated,
+    Demonstrated,
+    Undetermined,
+    #[serde(rename = "Not demonstrated")]
+    NotDemonstrated,
+    Inconsistent,
+}
+use Outcome::*;
+
+#[derive(Debug, Serialize)]
+pub struct Report<'a> {
+    pub scope: &'static str,
+    pub p1: publisher::Report<'a>,
+    pub index_digest: Option<String>,
+    pub outcome: Outcome,
+    pub reasons: Vec<String>,
+    pub warnings: Vec<String>,
+    pub unselected_ranges: Vec<[u64; 2]>,
+    pub points: Vec<Point>,
+    pub minimum_issuance_separation_ns: Option<i128>,
+    pub requirements: Requirements,
+    pub gate_blockers: Vec<&'static str>,
+    pub intake_eligible: bool,
+}
+#[derive(Debug, Serialize)]
+pub struct Point {
+    pub seq: u64,
+    pub received: String,
+    pub direct_status: &'static str,
+    pub tsa: Option<String>,
+    pub interval: Option<[DateTime<Utc>; 2]>,
+    pub generation_minus_received_ns: Option<i128>,
+    pub export_hash: Option<String>,
+    pub file: &'static str,
+    pub history: Option<String>,
+    pub head: Option<String>,
+    pub graph: Option<history::HistorySummary>,
+    pub newly_disclosed_revisions: Option<usize>,
+    pub comparison: Option<Comparison>,
+}
+#[derive(Debug, Serialize, PartialEq)]
+pub struct Comparison {
+    pub method: &'static str,
+    pub earlier: usize,
+    pub submitted: usize,
+    pub common: usize,
+}
+
+fn compare(a: &[u8], b: &[u8]) -> Option<Comparison> {
+    let a = std::str::from_utf8(a).ok()?;
+    let b = std::str::from_utf8(b).ok()?;
+    let mut counts = HashMap::new();
+    let mut earlier = 0;
+    for line in a.split_inclusive('\n') {
+        earlier += 1;
+        *counts.entry(line).or_insert(0usize) += 1;
+    }
+    let mut common = 0;
+    let mut submitted = 0;
+    for line in b.split_inclusive('\n') {
+        submitted += 1;
+        if let Some(count) = counts.get_mut(line)
+            && *count > 0
+        {
+            *count -= 1;
+            common += 1;
+        }
+    }
+    Some(Comparison {
+        method: "utf8-lines/1",
+        earlier,
+        submitted,
+        common,
+    })
+}
+
+fn nanos(d: TimeDelta) -> i128 {
+    i128::from(d.num_seconds()) * 1_000_000_000 + i128::from(d.subsec_nanos())
+}
+
+// Validated H1 graphs contain exactly the head and its transitive ancestors.
+// Inclusion therefore works through either merge parent, independent of array order.
+fn transition(a: &History, b: &History) -> Result<usize> {
+    ensure!(
+        a.history == b.history && a.project == b.project,
+        "different lineage"
+    );
+    let records: HashMap<_, _> = b.revisions.iter().map(|r| (&r.id, r)).collect();
+    for r in &a.revisions {
+        ensure!(
+            records.get(&r.id) == Some(&r),
+            "missing or changed ancestor {}",
+            r.id
+        );
+    }
+    Ok(b.revisions.len() - a.revisions.len())
+}
+
+impl Report<'_> {
+    fn issue(&mut self, status: Outcome, reason: impl Into<String>) {
+        self.outcome = self.outcome.max(status);
+        self.reasons.push(reason.into());
+    }
+    fn gate(&mut self) {
+        self.gate_blockers.clear();
+        if !self.p1.success() {
+            self.gate_blockers.push("P1 ineligible")
+        }
+        if self.outcome != Demonstrated {
+            self.gate_blockers.push("L1 not demonstrated")
+        }
+        if self.points.len() < self.requirements.minimum_points {
+            self.gate_blockers.push("insufficient checkpoints")
+        }
+        if self.requirements.require_files && self.points.iter().any(|p| p.file != "bytes matched")
+        {
+            self.gate_blockers.push("incomplete file disclosure")
+        }
+        if self
+            .minimum_issuance_separation_ns
+            .is_none_or(|v| v < i128::from(self.requirements.minimum_seconds) * 1_000_000_000)
+        {
+            self.gate_blockers.push("insufficient issuance separation")
+        }
+        self.intake_eligible = self.gate_blockers.is_empty();
+    }
+    fn timing(&mut self) {
+        self.minimum_issuance_separation_ns = None;
+        let mut separated = self.points.iter().all(|p| p.interval.is_some());
+        for i in 1..self.points.len() {
+            let (a, b) = (&self.points[i - 1], &self.points[i]);
+            if let (Some([l, u]), Some([next, end])) = (a.interval, b.interval)
+                && u >= next
+            {
+                separated = false;
+                let why = if end < l {
+                    "reversed"
+                } else {
+                    "touching or overlapping"
+                };
+                self.issue(
+                    NotDemonstrated,
+                    format!("{} to {}: {why} issuance windows", a.seq, b.seq),
+                );
+            }
+        }
+        if separated && self.points.len() >= 2 {
+            let first = self.points[0].interval.unwrap()[1];
+            let last = self.points.last().unwrap().interval.unwrap()[0];
+            self.minimum_issuance_separation_ns = Some(nanos(last - first));
+        }
+    }
+}
+
+/// Evaluate L1 and P1 together. The last sequence supplies the P1 export and H1.
+pub fn report<'a>(
+    raw: &[u8],
+    s: Submission<'_>,
+    policy: &'a trust::Policy,
+    now: DateTime<Utc>,
+    criteria: Option<&'a publisher::Criteria>,
+    requirements: Requirements,
+) -> Result<Report<'a>> {
+    let pkg = parse_object::<Package>(raw);
+    let n = pkg.as_ref().map_or(0, |p| p.receipts.len() as u64);
+    let mut file = s.files.get(&n).copied();
+    let p1 = publisher::report(
+        raw,
+        file.as_mut().map(|f| f as &mut dyn std::io::Read),
+        policy,
+        now,
+        criteria,
+        s.histories.get(&n).copied(),
+        s.activity,
+    )?;
+    let mut out = Report {
+        scope: "Private L1. See P1 designation and trust decisions. Issuance separation does not measure writing time or authorship.",
+        p1,
+        index_digest: s.index.map(hash),
+        outcome: Demonstrated,
+        reasons: vec![],
+        warnings: vec![],
+        unselected_ranges: vec![],
+        points: vec![],
+        minimum_issuance_separation_ns: None,
+        requirements,
+        gate_blockers: vec![],
+        intake_eligible: false,
+    };
+    let Some(index) = s.index else {
+        out.issue(NotDemonstrated, "requested index missing");
+        out.gate();
+        return Ok(out);
+    };
+    let Some(t) = out.p1.trust.take() else {
+        out.issue(
+            if out.p1.base == publisher::Check::Unresolved {
+                Undetermined
+            } else {
+                Inconsistent
+            },
+            "package verification stopped, see P1",
+        );
+        out.gate();
+        return Ok(out);
+    };
+    let pkg = pkg?;
+    let digest = hash(canonical(&pkg)?);
+    match Index::parse(index, n, &digest) {
+        Err(e) => out.issue(Inconsistent, format!("index: {e}")),
+        Ok(i) => out.inspect(&pkg, &s, &i, &t)?,
+    }
+    out.p1.trust = Some(t);
+    out.gate();
+    Ok(out)
+}
+
+impl Report<'_> {
+    fn inspect(
+        &mut self,
+        pkg: &Package,
+        s: &Submission<'_>,
+        index: &Index,
+        t: &trust::Report,
+    ) -> Result<()> {
+        let n = pkg.receipts.len() as u64;
+        for q in s.histories.keys().chain(s.files.keys()) {
+            if index.exports.binary_search(q).is_err() {
+                self.issue(Inconsistent, format!("unselected artifact {q}"))
+            }
+        }
+        for r in &t.receipts {
+            if r.signature == "invalid" || r.link != "valid" || r.timestamp.status == "invalid" {
+                self.issue(Inconsistent, format!("receipt {} failed integrity", r.seq))
+            }
+            match r.witness {
+                "accepted" => (),
+                "unresolved" => self.issue(Undetermined, format!("{}: {}", r.seq, r.reason)),
+                _ => self.issue(NotDemonstrated, format!("{}: {}", r.seq, r.reason)),
+            }
+            if r.seq > 1 && r.received == t.receipts[r.seq as usize - 2].received {
+                self.warnings
+                    .push(format!("{}: identical witness time", r.seq))
+            }
+        }
+        if self.p1.subject.comparison == publisher::Check::Failed {
+            self.issue(Inconsistent, "submitted export mismatch");
+        }
+        let openings = match crate::check_openings(pkg) {
+            Ok(o) => o,
+            Err(e) => {
+                self.issue(
+                    if pkg.openings.iter().any(|o| o.seq == n) {
+                        Inconsistent
+                    } else {
+                        NotDemonstrated
+                    },
+                    e.to_string(),
+                );
+                return Ok(());
+            }
+        };
+        let mut previous = None;
+        let mut digests = HashSet::new();
+        let mut heads = HashSet::new();
+        let mut cursor = 1;
+        let mut work = 0usize;
+        for &q in &index.exports {
+            if cursor < q - 1 {
+                self.unselected_ranges.push([cursor, q - 2]);
+            }
+            cursor = q + 1;
+            let r = &t.receipts[q as usize - 1];
+            let ts = &r.timestamp;
+            let mut point = Point {
+                seq: q,
+                received: r.received.clone(),
+                direct_status: ts.status,
+                tsa: ts.operator.clone(),
+                interval: None,
+                generation_minus_received_ns: None,
+                export_hash: None,
+                file: "unresolved",
+                history: None,
+                head: None,
+                graph: None,
+                newly_disclosed_revisions: None,
+                comparison: None,
+            };
+            if ts.status == "bounded" {
+                let g =
+                    trust::instant(ts.generated.as_deref().context("missing generation time")?)?;
+                let upper = trust::instant(ts.upper.as_deref().context("missing upper edge")?)?;
+                point.interval = Some([g - (upper - g), upper]);
+                let offset = nanos(g - trust::instant(&r.received)?);
+                point.generation_minus_received_ns = Some(offset);
+                if self
+                    .requirements
+                    .delay_tolerance_seconds
+                    .is_some_and(|v| offset > i128::from(v) * 1_000_000_000)
+                {
+                    self.warnings
+                        .push(format!("{q}: delayed timestamp relative to witness claim"));
+                }
+            } else {
+                self.issue(
+                    if ts.status == "unresolved" {
+                        Undetermined
+                    } else {
+                        NotDemonstrated
+                    },
+                    format!("{q}: {}", ts.reason),
+                );
+            }
+            let Some(e) = openings.get(&q) else {
+                self.issue(NotDemonstrated, format!("{q}: missing opening"));
+                self.points.push(point);
+                continue;
+            };
+            if e.kind != "export" || e.stats.is_some() {
+                self.issue(Inconsistent, format!("{q}: invalid H1 pair"));
+            }
+            point.export_hash = Some(e.file_hash.clone());
+            if !digests.insert(&e.file_hash) {
+                self.issue(NotDemonstrated, format!("{q}: repeated export digest"))
+            }
+            match s.files.get(&q) {
+                None if q == n => self.issue(NotDemonstrated, "submitted file missing"),
+                None => point.file = "digest only",
+                Some(bytes) if hash(bytes) != e.file_hash => {
+                    point.file = "bytes mismatched";
+                    self.issue(Inconsistent, format!("{q}: file mismatch"));
+                }
+                Some(bytes) => {
+                    point.file = "bytes matched";
+                    if q != n
+                        && self.requirements.plain_text
+                        && self.p1.subject.comparison == publisher::Check::Passed
+                    {
+                        let last = s.files[&n];
+                        work = work.saturating_add(last.len()).saturating_add(bytes.len());
+                        if work <= 128 * 1024 * 1024 {
+                            point.comparison = compare(bytes, last)
+                        } else {
+                            self.warnings
+                                .push(format!("{q}: optional text comparison work limit"))
+                        }
+                    }
+                }
+            }
+            let Some(d) = openings.get(&(q - 1)) else {
+                self.issue(NotDemonstrated, format!("{q}: missing H1 opening"));
+                self.points.push(point);
+                continue;
+            };
+            if d.kind != "draft" || d.stats.is_some() {
+                self.issue(Inconsistent, format!("{q}: invalid draft opening"));
+                self.points.push(point);
+                continue;
+            }
+            if let Some(bytes) = s.histories.get(&q) {
+                let checked = || {
+                    ensure!(hash(bytes) == d.file_hash, "H1 digest mismatch");
+                    history::validate(bytes, &d.project, &e.file_hash)
+                };
+                match checked() {
+                    Err(err) => self.issue(Inconsistent, format!("{q}: {err}")),
+                    Ok((summary, h)) => {
+                        if !heads.insert(h.head.clone()) {
+                            self.issue(NotDemonstrated, format!("{q}: repeated head"))
+                        }
+                        if let Some((prior, a)) = &previous {
+                            match transition(a, &h) {
+                                Ok(count)
+                                    if self.points.last().is_some_and(|p| p.seq == *prior) =>
+                                {
+                                    point.newly_disclosed_revisions = Some(count)
+                                }
+                                Ok(_) => (),
+                                Err(err) => {
+                                    self.issue(Inconsistent, format!("{prior} to {q}: {err}"))
+                                }
+                            }
+                        }
+                        if t.trusted_chain {
+                            point.history = Some(h.history.clone());
+                            point.head = Some(h.head.clone());
+                            point.graph = Some(summary);
+                        }
+                        previous = Some((q, h));
+                    }
+                }
+            } else {
+                self.issue(NotDemonstrated, format!("{q}: missing H1"))
+            }
+            self.points.push(point);
+        }
+        self.timing();
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const IDX: &[u8] = include_bytes!("../../../examples/longitudinal/index.json");
+    const PKG: &[u8] = include_bytes!("../../../examples/longitudinal/evidence.json");
+    fn fixture() -> Submission<'static> {
+        Submission {
+            index: Some(IDX),
+            histories: BTreeMap::from([
+                (
+                    2,
+                    include_bytes!("../../../examples/longitudinal/2.h1.json").as_slice(),
+                ),
+                (
+                    4,
+                    include_bytes!("../../../examples/longitudinal/4.h1.json").as_slice(),
+                ),
+                (
+                    6,
+                    include_bytes!("../../../examples/longitudinal/6.h1.json").as_slice(),
+                ),
+            ]),
+            files: BTreeMap::from([
+                (2, b"Rain.\n".as_slice()),
+                (6, b"Rain.\nWind.\nSun.\n".as_slice()),
+            ]),
+            activity: None,
+        }
+    }
+    fn run<'a>(policy: &'a trust::Policy, s: Submission<'_>) -> Report<'a> {
+        report(
+            PKG,
+            s,
+            policy,
+            trust::instant("2026-05-01T00:00:00Z").unwrap(),
+            None,
+            Requirements::default(),
+        )
+        .unwrap()
+    }
+    fn policy() -> trust::Policy {
+        trust::Policy::parse(include_bytes!("../../l1-example-policy.json")).unwrap()
+    }
+    #[test]
+    fn signed_disclosure() {
+        let policy = policy();
+        let r = run(&policy, fixture());
+        assert_eq!(r.outcome, NotDemonstrated);
+        assert_eq!(r.points[1].file, "digest only");
+        assert_eq!(r.points[2].newly_disclosed_revisions, Some(1));
+        assert!(r.points[0].comparison.is_none());
+        assert!(!r.intake_eligible);
+        let mut s = fixture();
+        s.histories.insert(2, s.histories[&4]);
+        assert_eq!(run(&policy, s).outcome, Inconsistent);
+        let mut s = fixture();
+        s.files.insert(4, b"wrong");
+        assert_eq!(run(&policy, s).outcome, Inconsistent);
+        let mut s = fixture();
+        s.files.insert(3, b"extra");
+        assert_eq!(run(&policy, s).outcome, Inconsistent);
+    }
+    #[test]
+    fn strict_index() {
+        let i: Index = parse_object(IDX).unwrap();
+        assert!(Index::parse(IDX, 6, "wrong").is_err());
+        assert!(Index::parse(&[IDX, b"\n"].concat(), 6, &i.package_hash).is_err());
+        for exports in [
+            vec![6],
+            vec![2, 2, 6],
+            vec![2, 5, 6],
+            vec![2, 4],
+            vec![4, 2, 6],
+        ] {
+            let bad = Index {
+                exports,
+                ..parse_object(IDX).unwrap()
+            };
+            assert!(Index::parse(&canonical(&bad).unwrap(), 6, &i.package_hash).is_err());
+        }
+    }
+    #[test]
+    fn gates_are_independent() {
+        let policy = policy();
+        let mut r = run(&policy, fixture());
+        // Isolate the gate from token validation and the simulation policy.
+        r.outcome = Demonstrated;
+        r.minimum_issuance_separation_ns = Some(1_000_000_000);
+        r.gate();
+        assert!(!r.intake_eligible);
+        r.p1.production_eligible = true;
+        r.requirements.minimum_seconds = 1;
+        r.gate();
+        assert!(r.intake_eligible);
+        r.requirements.minimum_seconds = 2;
+        r.requirements.require_files = true;
+        r.gate();
+        assert!(!r.intake_eligible);
+        assert_eq!(r.gate_blockers.len(), 2);
+        assert_eq!(r.outcome, Demonstrated);
+    }
+
+    #[test]
+    fn closed_windows() {
+        let policy = policy();
+        let mut r = run(&policy, fixture());
+        let at = |ns| DateTime::from_timestamp_nanos(ns);
+        for (p, start) in r.points.iter_mut().zip([1, 5, 9]) {
+            p.interval = Some([at(start), at(start + 2)])
+        }
+        r.timing();
+        assert_eq!(r.minimum_issuance_separation_ns, Some(6));
+        for start in [3, 2, -3, 8] {
+            r.points[1].interval = Some([at(start), at(start + 2)]);
+            r.timing();
+            assert_eq!(r.minimum_issuance_separation_ns, None);
+        }
+    }
+    #[test]
+    fn lines() {
+        let c = compare(b"x\nx\n\nz", b"x\n\nz").unwrap();
+        assert_eq!((c.earlier, c.submitted, c.common), (4, 3, 3));
+        assert_eq!(compare(b"x\r\n", b"x\n").unwrap().common, 0);
+        assert_eq!(compare("\u{feff}x".as_bytes(), b"x").unwrap().common, 0);
+        assert_eq!(compare(b"\xff", b""), None);
+    }
+    #[test]
+    fn immutable_merge_ancestry() {
+        let raw = include_bytes!("../../../examples/history/history.json");
+        let load = || parse_object::<History>(raw).unwrap();
+        let mut merge = load();
+        let branch = |remove| {
+            let mut h = load();
+            h.revisions.pop();
+            h.revisions.remove(remove);
+            h.head = h.revisions[1].id.clone();
+            h
+        };
+        let a = branch(2);
+        let b = branch(1);
+        assert!(transition(&a, &b).is_err());
+        merge.revisions.swap(1, 2);
+        assert_eq!(transition(&a, &merge).unwrap(), 2);
+        assert_eq!(transition(&b, &merge).unwrap(), 2);
+        merge.revisions[2].events[0].kind = "pasted".into();
+        assert!(transition(&a, &merge).is_err());
+    }
+}

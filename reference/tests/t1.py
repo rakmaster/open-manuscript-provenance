@@ -120,6 +120,56 @@ ess_cert_id_alg = sha256
     run(TS, "sealed.json", "2", "q2", "request", OID)
     openssl("ts", "-reply", "-config", "ca.cnf", "-queryfile", "q2", "-out", "reply2")
     run(TS, "sealed.json", "2", "both.json", "attach", "q2", "reply2", "policy.json")
+    # Stamp each selected export under the temporary TSA. The signed fixture
+    # has no tokens, so every change of package needs a new disclosure index.
+    folder = EXAMPLES / "longitudinal"
+    pins = json.loads((folder / "pins.json").read_text())
+    witness = dict(policy["keys"][0], **pins["keys"][0])
+    lab = dict(policy, keys=[witness], required=[], simulation=True)
+    save("lab.json", lab)
+    save("editor.json", dict(id="Lab", revision=1, minimum="E2", history=True,
+                             sessions=None, bounds=[]))
+
+    def longitudinal(package, *extra, selection=(2, 4, 6)):
+        data = json.loads(Path(package).read_text())
+        canonical = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
+        index = dict(version="omp-longitudinal/1", exports=selection,
+                     package_hash=encode(hashlib.sha256(canonical).digest()))
+        Path("selection.json").write_text(json.dumps(index, sort_keys=True, separators=(",", ":")))
+        return json.loads(run(BIN / "omp-verify", package, folder / "6.txt", "--policy",
+                              "lab.json", "--criteria", "editor.json", "--longitudinal",
+                              "selection.json", "--history", folder / "6.h1.json",
+                              "--snapshot-history", f"2={folder}/2.h1.json",
+                              "--snapshot-file", f"2={folder}/2.txt", "--plain-text", *extra, ok=False))
+
+    middle = ["--snapshot-history", f"4={folder}/4.h1.json"]
+    source = folder / "evidence.json"
+    initial = longitudinal(source, *middle)
+    assert initial["outcome"] == "Not demonstrated" and initial["p1"]["level"] == "E1"
+    assert initial["points"][0]["comparison"]["common"] == 1
+    assert initial["points"][1]["file"] == "digest only"
+    assert initial["points"][2]["newly_disclosed_revisions"] == 1
+    for seq in ("2", "4", "6"):
+        run(TS, source, seq, "lq"+seq, "request", OID)
+        openssl("ts", "-reply", "-config", "ca.cnf", "-queryfile", "lq"+seq, "-out", "lr"+seq)
+        dest = "step"+seq+".json"
+        run(TS, source, seq, dest, "attach", "lq"+seq, "lr"+seq, "lab.json")
+        source = dest
+    result = longitudinal(source, *middle)
+    assert result["outcome"] == "Demonstrated", result["reasons"]
+    assert result["minimum_issuance_separation_ns"] > 0
+    assert result["p1"]["level"] == "E2" and result["p1"]["outcome"] == "Met"
+    assert not result["intake_eligible"] and result["gate_blockers"] == ["P1 ineligible"]
+    assert longitudinal(source)["outcome"] == "Not demonstrated"
+    altered = longitudinal(source, *middle, "--snapshot-file", f"4={folder}/6.txt")
+    assert altered["outcome"] == "Inconsistent" and altered["p1"]["level"] == "E2"
+    partial = longitudinal(source, "--require-files", "--minimum-points", "3", selection=(2, 6))
+    assert partial["unselected_ranges"] == [[3, 4]] and partial["outcome"] == "Demonstrated"
+    assert "insufficient checkpoints" in partial["gate_blockers"]
+    assert longitudinal(source, *middle, selection=(4, 2, 6))["outcome"] == "Inconsistent"
+    save("lab.json", dict(lab, expires=utc(-1)))
+    assert longitudinal(source, *middle)["outcome"] == "Undetermined"
+
     def publisher(package, level, deadline, history=True, ok=False):
         save("criteria.json", dict(id="Lab", revision=1, minimum=level, history=False,
                                     sessions=None, bounds=[dict(role="export", deadline=deadline)]))
@@ -176,7 +226,7 @@ ess_cert_id_alg = sha256
     openssl(*ca, "-revoke", "signer.pem")
     tsa["crls"].append(crl())
     assert verify(False)["receipts"][-1]["timestamp"]["status"] == "rejected"
-    print("T1 simulated RFC 3161 issuance, S1, lifecycle, CRL and mutation checks passed.")
+    print("T1 simulated RFC 3161 issuance, S1, L1, lifecycle, CRL and mutation checks passed.")
 
 
 if __name__ == "__main__":

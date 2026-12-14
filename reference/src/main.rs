@@ -25,11 +25,31 @@ struct Args {
     /// Publisher-controlled offline T1 trust policy
     #[arg(long)]
     policy: Option<PathBuf>,
+    /// Canonical L1 index. Emits combined private L1 and P1 JSON.
+    #[arg(long, requires_all=["policy","history"])]
+    longitudinal: Option<PathBuf>,
+    /// Earlier canonical H1, specified as SEQ=PATH (repeatable)
+    #[arg(long, requires = "longitudinal")]
+    snapshot_history: Vec<String>,
+    /// Optional earlier export, specified as SEQ=PATH (repeatable)
+    #[arg(long, requires = "longitudinal")]
+    snapshot_file: Vec<String>,
+    /// Identify all disclosed files as plain UTF-8 manuscript text
+    #[arg(long, requires = "longitudinal")]
+    plain_text: bool,
+    #[arg(long, requires = "longitudinal")]
+    minimum_points: Option<usize>,
+    #[arg(long, requires = "longitudinal")]
+    minimum_seconds: Option<u64>,
+    #[arg(long, requires = "longitudinal")]
+    delay_tolerance_seconds: Option<u64>,
+    #[arg(long, requires = "longitudinal")]
+    require_files: bool,
     /// Render a P1 report under the supplied trust policy
     #[arg(long, value_enum, requires = "policy")]
     report: Option<Format>,
     /// Publisher-controlled editorial requirements for a P1 report
-    #[arg(long, requires = "report")]
+    #[arg(long, requires = "policy")]
     criteria: Option<PathBuf>,
     /// Check this canonical H1 history against the penultimate opening
     #[arg(long)]
@@ -51,18 +71,78 @@ fn metadata(path: &Path) -> Result<Vec<u8>> {
 fn main() -> Result<()> {
     let args = Args::parse();
     let package = metadata(&args.package)?;
-    let file = File::open(&args.export);
+
     let history = args.history.as_deref().map(metadata).transpose()?;
     let activity = args.activity.as_deref().map(metadata).transpose()?;
     let report = if let Some(path) = args.policy {
         let policy = omp_verify::trust::Policy::parse(&metadata(&path)?)?;
-        if let Some(format) = args.report {
+        if args.longitudinal.is_some() || args.report.is_some() {
             let criteria = args
                 .criteria
                 .as_deref()
                 .map(|path| omp_verify::publisher::Criteria::parse(&metadata(path)?))
                 .transpose()?;
-            let mut export = match file {
+            if let Some(path) = args.longitudinal {
+                use omp_verify::longitudinal::{self, Requirements, Submission};
+                ensure!(
+                    !matches!(args.report, Some(Format::Html)),
+                    "L1 requires JSON"
+                );
+                let index = metadata(&path)?;
+                let n = serde_json::from_slice::<serde_json::Value>(&package)?["receipts"]
+                    .as_array()
+                    .context("missing receipts")?
+                    .len() as u64;
+                let mut budget = 128 * 1024 * 1024usize;
+                let mut load =
+                    |args: Vec<String>| -> Result<std::collections::BTreeMap<u64, Vec<u8>>> {
+                        let mut map = std::collections::BTreeMap::new();
+                        for arg in args {
+                            let (seq, path) = arg.split_once('=').context("expected SEQ=PATH")?;
+                            let q = seq.parse::<u64>()?;
+                            ensure!(
+                                q < n && !map.contains_key(&q),
+                                "duplicate or non-earlier sequence"
+                            );
+                            let bytes = metadata(Path::new(path))?;
+                            budget = budget
+                                .checked_sub(bytes.len())
+                                .context("earlier artifacts exceed 128 MiB")?;
+                            map.insert(q, bytes);
+                        }
+                        Ok(map)
+                    };
+                let mut histories = load(args.snapshot_history)?;
+                let mut files = load(args.snapshot_file)?;
+                histories.insert(n, history.context("missing history")?);
+                files.insert(n, metadata(&args.export)?);
+                let s = Submission {
+                    index: Some(&index),
+                    histories: histories.iter().map(|(&q, b)| (q, b.as_slice())).collect(),
+                    files: files.iter().map(|(&q, b)| (q, b.as_slice())).collect(),
+                    activity: activity.as_deref(),
+                };
+                let requirements = Requirements {
+                    minimum_points: args.minimum_points.unwrap_or(2),
+                    minimum_seconds: args.minimum_seconds.unwrap_or(0),
+                    plain_text: args.plain_text,
+                    require_files: args.require_files,
+                    delay_tolerance_seconds: args.delay_tolerance_seconds,
+                };
+                let result = longitudinal::report(
+                    &package,
+                    s,
+                    &policy,
+                    std::time::SystemTime::now().into(),
+                    criteria.as_ref(),
+                    requirements,
+                )?;
+                println!("{}", serde_json::to_string_pretty(&result)?);
+                ensure!(result.intake_eligible, "combined intake blocked, see JSON");
+                return Ok(());
+            }
+            let format = args.report.context("missing report format")?;
+            let mut export = match File::open(&args.export) {
                 Ok(f) => Some(f),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
                 Err(e) => return Err(e.into()),
@@ -86,9 +166,13 @@ fn main() -> Result<()> {
             );
             return Ok(());
         }
+        ensure!(
+            args.criteria.is_none(),
+            "criteria require --report or --longitudinal"
+        );
         omp_verify::verify_with_policy(
             &package,
-            file.context("opening export")?,
+            File::open(&args.export).context("opening export")?,
             &policy,
             std::time::SystemTime::now().into(),
             history.as_deref(),
@@ -97,7 +181,7 @@ fn main() -> Result<()> {
     } else {
         omp_verify::verify_with_activity(
             &package,
-            file.context("opening export")?,
+            File::open(&args.export).context("opening export")?,
             &metadata(&args.pins.context("missing pins")?)?,
             history.as_deref(),
             activity.as_deref(),

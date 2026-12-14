@@ -2,6 +2,8 @@
 
 Experimental Rust library and offline CLI for [OMP 0.1](../SPEC.md), [H1](../HISTORY.md) and [S1](../ACTIVITY.md). Apache-2.0. No service, account or Node.js runtime is needed. The verifier reads local inputs only. Building with Cargo may require downloading dependencies once.
 
+See [L1 longitudinal verification](L1.md) for multi-snapshot checks, independent observations and combined P1 intake.
+
 ## Run the examples
 
 From this directory with a current stable Rust toolchain (tested with Cargo 1.99.1):

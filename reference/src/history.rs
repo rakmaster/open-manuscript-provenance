@@ -1,10 +1,11 @@
 pub(crate) mod activity;
+pub mod longitudinal;
 use super::{MAX, binary, canonical};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct History {
     version: String,
@@ -14,7 +15,7 @@ pub(crate) struct History {
     head: String,
     revisions: Vec<Revision>,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct Revision {
     id: String,
@@ -22,7 +23,7 @@ struct Revision {
     length: u64,
     events: Vec<Event>,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct Event {
     kind: String,

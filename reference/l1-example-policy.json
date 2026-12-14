@@ -1,0 +1,25 @@
+{
+  "issuer": "https://witness.example",
+  "keys": [
+    {
+      "kid": "l1-test",
+      "key": "2faIl-kNXlo5xTeZKamwZGJFSe8Kv_7L0J9ylQdvxM4",
+      "status": "active",
+      "start": "2020-01-01T00:00:00Z",
+      "end": null,
+      "cutoff": null
+    }
+  ],
+  "simulation": true,
+  "id": "l1-example",
+  "revision": 1,
+  "source": "fictional test",
+  "issued": "2026-01-01T00:00:00Z",
+  "expires": "2030-01-01T00:00:00Z",
+  "status_as_of": "2026-04-01T00:00:00Z",
+  "max_age_seconds": 130000000,
+  "operator": "Test witness",
+  "authorities": [],
+  "strict_retirement": true,
+  "required": []
+}

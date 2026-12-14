@@ -51,4 +51,4 @@ The experimental [omp-verify library and command-line tool](reference/) checks O
 
 ## Longitudinal provenance
 
-The optional [L1 draft](LONGITUDINAL.md) connects independently timed snapshots to the submitted export. Run `node examples/longitudinal/check.mjs` for the [signed example and simulated timing cases](examples/longitudinal/). The Rust verifier does not yet evaluate L1.
+The optional [L1 draft](LONGITUDINAL.md) connects independently timed snapshots to the submitted export. Run `node examples/longitudinal/check.mjs` for the [signed example and simulated timing cases](examples/longitudinal/). The [Rust L1 verifier](reference/L1.md) evaluates source evidence and reports L1 alongside P1.

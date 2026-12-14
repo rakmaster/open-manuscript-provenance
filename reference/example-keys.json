@@ -8,6 +8,10 @@
     {
       "kid": "s1-test",
       "key": "So-oTdPOn2bcURREUBg7bKc7SWu35XChzG6x0Bee8Y0"
+    },
+    {
+      "kid": "l1-test",
+      "key": "2faIl-kNXlo5xTeZKamwZGJFSe8Kv_7L0J9ylQdvxM4"
     }
   ]
 }

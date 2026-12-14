@@ -1,5 +1,6 @@
 //! Experimental offline OMP 0.1 checks against caller-provided key pins.
 mod history;
+pub use history::longitudinal;
 pub mod publisher;
 pub mod trust;
 use anyhow::{Context, Result, ensure};
