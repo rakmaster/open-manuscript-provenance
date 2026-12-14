@@ -32,3 +32,7 @@ See the [license map](LICENSE), [implementation policy](IMPLEMENTATION-POLICY.md
 ## Writing history
 
 The optional [H1 draft](HISTORY.md) defines editing events, offline branches and merges. Run `node examples/history/check.mjs` to exercise the [history example](examples/history/).
+
+## Writing sessions
+
+The optional [S1 draft](ACTIVITY.md) defines editing sessions, disclosure coverage and publisher reports. Run `node examples/activity/check.mjs` for a [worked report](examples/activity/).

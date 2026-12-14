@@ -1,0 +1,71 @@
+{
+  "version": "0.1",
+  "receipts": [
+    {
+      "body": {
+        "version": "0.1",
+        "issuer": "https://witness.example",
+        "kid": "s1-test",
+        "seq": 1,
+        "project": "UdhSOZZbrfrbYdmvto-L2w",
+        "previous": null,
+        "commitment": "DqgVzHOZLN8Q89K5s_XUY3g0Fd5Vm1VC0qjNqcbXySg",
+        "received": "2026-06-01T00:00:00Z"
+      },
+      "sig": "-tu3WjL_SAl5m8tSCWl-kF7IdOKGgde31QNt79axyn4SIdOycLDUoCfAzY7-UtHdREGACyqcu6l6pcisbNajCg"
+    },
+    {
+      "body": {
+        "version": "0.1",
+        "issuer": "https://witness.example",
+        "kid": "s1-test",
+        "seq": 2,
+        "project": "UdhSOZZbrfrbYdmvto-L2w",
+        "previous": "tKpJr2-4BjOabcGuwC-wldYSodREYdE04QwB1oMiVsU",
+        "commitment": "uz8w5Jg1nyyrxQuZWhxS11QVXr2gqrqDALGi3Q66J3E",
+        "received": "2026-06-01T00:00:01Z"
+      },
+      "sig": "UbeGNdukUgJTBLBKkSeUUUA7viaotEsDL26lkfoglBvH9B82YAfhxrjcI3KqlH_HABG-kSl-y3OG_iYCNTfcCA"
+    },
+    {
+      "body": {
+        "version": "0.1",
+        "issuer": "https://witness.example",
+        "kid": "s1-test",
+        "seq": 3,
+        "project": "UdhSOZZbrfrbYdmvto-L2w",
+        "previous": "Xzch0egns4NahNjtxoC41MLyoBy57GtV8YYjJJbIktE",
+        "commitment": "0oHrKh407GRZ3j0oQl1Aeb5_h4QHNF87pyFqUuy-WKc",
+        "received": "2026-06-01T00:00:02Z"
+      },
+      "sig": "C1wzi6HyYmjVbC6ljg3QvAIzN8EyQ94amoWqHomwzv7J4g9EMV16DuB100oGtyLkptLxAACaNndHdpiNPiyIAw"
+    }
+  ],
+  "openings": [
+    {
+      "project": "UdhSOZZbrfrbYdmvto-L2w",
+      "seq": 1,
+      "nonce": "OnsUaWLc6tCc77SxcaT3_FUMLkI_Emy6mig8MaDDFg4",
+      "kind": "draft",
+      "file_hash": "gwjapEWf2wYn2ThMJWEF-AQLJIO_b5aSfQlZWZ7ct68",
+      "stats": null
+    },
+    {
+      "project": "UdhSOZZbrfrbYdmvto-L2w",
+      "seq": 2,
+      "nonce": "k_xM_4ywzta1xmK7608mh6BcF5QpRenrjYPZwYzZGVk",
+      "kind": "draft",
+      "file_hash": "yx9vapfj_AGibecAsp9dtAg7Or1_fDea_razH7a8rg8",
+      "stats": null
+    },
+    {
+      "project": "UdhSOZZbrfrbYdmvto-L2w",
+      "seq": 3,
+      "nonce": "cSTw23f3jKdTDUEDhUIGWs0XGVL8f6q6mNV1nmzBhTA",
+      "kind": "export",
+      "file_hash": "QxL_6xPVqzZ50TpUg9FQt-hDxRhvtL7HrwIzhJ4cq4E",
+      "stats": null
+    }
+  ],
+  "timestamps": []
+}

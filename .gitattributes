@@ -2,3 +2,4 @@ examples/export.txt -text
 
 examples/history/history.json -text
 examples/history/export.txt -text
+examples/activity/activity.json -text

@@ -77,3 +77,5 @@ The first eight kinds require positive added and nonnegative removed. A replacem
 ## 5. Privacy and limits
 
 Enable recording and disclosure separately by consent. Encrypt private history with the manuscript. H1 discloses its whole graph for the selected head or none of it. Show authors the disclosure before sharing. Stable IDs, lengths and source counts can link reports and reveal sensitive habits. Omit text, device IDs, account names, precise times, clipboard contents and key events. H1 deliberately makes no session-duration claims. Local implementations should limit file size and graph work and report resource limits as an incomplete check.
+
+The optional [S1 profile](ACTIVITY.md) associates whole revisions with disclosed sessions in a separate file. H1 itself carries no timing data.

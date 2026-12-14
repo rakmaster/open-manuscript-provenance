@@ -115,3 +115,7 @@ The [two-receipt example](examples/) fixes the byte conventions for a draft foll
 ### 10. Optional writing history
 
 [H1](HISTORY.md) defines a draft artifact containing a revision graph and the digest of the following export. This profile uses two ordinary 0.1 checkpoints. A base verifier makes no claim about the artifact's meaning. History verification requires the additional H1 checks.
+
+### 11. Optional activity reporting
+
+[S1](ACTIVITY.md) adds one ordinary draft checkpoint immediately before the H1 pair. It binds an optional session summary to the exact H1 file. Receipt dates and client-reported editing days have different evidentiary value.
