@@ -15,7 +15,7 @@ impl Level {
         match self {
             Self::E1 => "Witnessed export",
             Self::E2 => "Independently timed export",
-            Self::E3 => "Independently timed export and history",
+            Self::E3 => "Independently timed export and history snapshot",
         }
     }
 }
@@ -29,9 +29,36 @@ enum Sessions {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Bound {
-    seq: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    seq: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    role: Option<Role>,
     #[serde(deserialize_with = "nullable")]
     deadline: Option<String>,
+}
+#[derive(Debug, Serialize, Deserialize, Copy, Clone, Hash, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+enum Role {
+    Export,
+    History,
+    Activity,
+}
+impl Role {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Export => "export",
+            Self::History => "history",
+            Self::Activity => "activity",
+        }
+    }
+}
+#[derive(Debug, Serialize)]
+pub struct BoundResult {
+    pub target: String,
+    pub seq: Option<u64>,
+    pub deadline: Option<String>,
+    pub upper: Option<String>,
+    pub outcome: Outcome,
 }
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -54,8 +81,10 @@ impl Criteria {
         let mut seen = HashSet::new();
         for b in &c.bounds {
             ensure!(
-                (1..=MAX).contains(&b.seq) && seen.insert(b.seq),
-                "invalid or duplicate bound sequence"
+                b.seq.is_some() != b.role.is_some()
+                    && b.seq.is_none_or(|n| (1..=MAX).contains(&n))
+                    && seen.insert((b.seq, b.role)),
+                "each bound needs one distinct role or positive sequence"
             );
             if let Some(d) = &b.deadline {
                 trust::instant(d)?;
@@ -126,6 +155,10 @@ pub struct Subject {
 }
 #[derive(Debug, Serialize)]
 pub struct Report<'a> {
+    pub simulation: Option<bool>,
+    pub production_eligible: bool,
+    pub blockers: Vec<&'static str>,
+    pub bounds: Vec<BoundResult>,
     pub designation: &'static str,
     pub level: Option<Level>,
     pub label: &'static str,
@@ -176,18 +209,53 @@ fn timed(r: Option<&trust::Decision>, deadline: Option<&str>) -> Result<Check> {
 }
 
 impl Report<'_> {
-    /// A report can preserve a lower evidence level even when a supplied file failed.
+    /// P1 intake eligibility only. Never a publication or authorship decision.
     pub fn success(&self) -> bool {
-        self.level.is_some()
-            && matches!(self.outcome, Outcome::Met | Outcome::NotEvaluated)
-            && self.trust.as_ref().is_some_and(|t| {
-                t.required_bounds_met
-                    && t.receipts
-                        .iter()
-                        .all(|r| matches!(r.timestamp.status, "bounded" | "missing"))
-            })
-            && (self.history_digest.is_none() || self.history_status == Passed)
-            && (self.activity_digest.is_none() || self.activity_status == Passed)
+        self.production_eligible
+    }
+
+    fn eligibility(&mut self) {
+        let reasons = &mut self.blockers;
+        match self.simulation {
+            Some(true) => reasons.push("simulation"),
+            None => reasons.push("trust_mode_unspecified"),
+            Some(false) => (),
+        }
+        if self.level.is_none() {
+            reasons.push("no_evidence_level")
+        }
+        match self.outcome {
+            Outcome::Met => (),
+            Outcome::NotDemonstrated => reasons.push("editorial_not_demonstrated"),
+            Outcome::Undetermined => reasons.push("editorial_undetermined"),
+            Outcome::NotEvaluated => reasons.push("editorial_not_evaluated"),
+        }
+        if let Some(t) = &self.trust {
+            if !t.current {
+                reasons.push("trust_not_current")
+            }
+            if !t.trusted_chain {
+                reasons.push("chain_not_trusted")
+            }
+            if !t.required_bounds_met {
+                reasons.push("trust_bound_unmet")
+            }
+            if t.receipts
+                .iter()
+                .any(|r| !matches!(r.timestamp.status, "bounded" | "missing"))
+            {
+                reasons.push("timestamp_not_validated")
+            }
+        } else {
+            reasons.push("trust_unavailable")
+        }
+        if self.history_digest.is_some() && self.history_status != Passed {
+            reasons.push("history_not_validated")
+        }
+        if self.activity_digest.is_some() && self.activity_status != Passed {
+            reasons.push("activity_not_validated")
+        }
+        self.production_eligible = reasons.is_empty();
     }
     fn decide(&mut self) -> Result<()> {
         let time = |seq: u64, deadline: Option<&str>| -> Result<Check> {
@@ -254,10 +322,50 @@ impl Report<'_> {
             record(format!("sessions {mode:?}"), sessions);
         }
         for b in &c.bounds {
-            record(
-                format!("direct bound {}", b.seq),
-                time(b.seq, b.deadline.as_deref())?,
-            );
+            // An undisclosed or unbound artifact cannot inherit a neighboring timestamp.
+            let (target, seq, binding) = match b.role {
+                Some(role) => {
+                    let (offset, check) = match role {
+                        Role::Export => (0, e1),
+                        Role::History => (1, h),
+                        Role::Activity => (2, combine(&[h, self.activity_status])),
+                    };
+                    (
+                        role.name().to_owned(),
+                        n.checked_sub(offset).filter(|v| *v > 0 && check == Passed),
+                        check,
+                    )
+                }
+                None => (
+                    format!("receipt {}", b.seq.context("missing sequence")?),
+                    b.seq,
+                    Passed,
+                ),
+            };
+            let check = if let Some(i) = seq {
+                time(i, b.deadline.as_deref())?
+            } else {
+                binding
+            };
+            let upper = seq
+                .and_then(|i| usize::try_from(i - 1).ok())
+                .and_then(|index| {
+                    self.trust
+                        .as_ref()?
+                        .receipts
+                        .get(index)?
+                        .timestamp
+                        .upper
+                        .clone()
+                });
+            record(format!("direct bound {target}"), check);
+            self.bounds.push(BoundResult {
+                target,
+                seq,
+                deadline: b.deadline.clone(),
+                upper,
+                outcome: outcome(check),
+            });
         }
         self.outcome = outcome(combine(&states));
         Ok(())
@@ -276,16 +384,20 @@ pub fn report<'a>(
 ) -> Result<Report<'a>> {
     let actual = export.map(file_digest).transpose()?;
     let mut out = Report {
-        designation: if policy.simulation() {
-            "SIMULATION ONLY — test anchors"
-        } else {
-            "P1 evidence report"
+        simulation: policy.simulation(),
+        production_eligible: false,
+        blockers: vec![],
+        bounds: vec![],
+        designation: match policy.simulation() {
+            Some(true) => "SIMULATION ONLY — test anchors",
+            Some(false) => "P1 evidence report",
+            None => "REVIEW ONLY — trust mode unspecified",
         },
         level: None,
         label: "No level",
         outcome: Outcome::NotEvaluated,
         exceptions: vec![],
-        limitation: "This submission only. No finding of human authorship, absence of AI, ownership or completeness. Client dates and activity are assertions. A bound dates a receipt, not individual edits.",
+        limitation: "This submission only. No finding of human authorship, absence of AI, ownership or completeness. Client dates and activity are assertions. E3 dates a snapshot. Individual edits and writing duration remain unverified. Eligibility is for intake only.",
         verifier: concat!("omp-verify ", env!("CARGO_PKG_VERSION")),
         profiles: "OMP 0.1 / H1 / S1 / T1 / P1",
         evaluated: now.to_rfc3339(),
@@ -344,6 +456,7 @@ pub fn report<'a>(
         .as_ref()
         .map(|h| h.client_reported.get("unknown").map_or(0, |c| c.added));
     out.decide()?;
+    out.eligibility();
     Ok(out)
 }
 

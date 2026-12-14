@@ -141,3 +141,42 @@ fn broken_link_and_signature_are_both_reported() {
     assert_eq!(r.receipts[1].link, "invalid");
     assert_eq!(r.receipts[1].signature, "invalid");
 }
+
+#[test]
+fn publisher_requires_explicit_mode_and_complete_live_checks() {
+    // In-memory control for the live branch only. No credentials or reports leave this test.
+    let mut p = policy();
+    p.issuer = "https://publisher.invalid".into();
+    p.keys.truncate(1);
+    let sk = SigningKey::from_bytes(&[35; 32]);
+    p.keys[0].key = B64.encode(sk.verifying_key().as_bytes());
+    let mut package: Package = parse_object(PACKAGE).unwrap();
+    let mut previous = None;
+    for r in &mut package.receipts {
+        r.body.issuer = p.issuer.clone();
+        r.body.previous = previous;
+        r.sig = B64.encode(sk.sign(&tagged("body", &r.body).unwrap()).to_bytes());
+        previous = Some(hash(tagged("receipt", r).unwrap()));
+    }
+    let raw = canonical(&package).unwrap();
+    let rules=publisher::Criteria::parse(br#"{"id":"control","revision":1,"minimum":"E1","history":false,"sessions":null,"bounds":[]}"#).unwrap();
+    for mode in [Some(false), Some(true), None] {
+        p.simulation = mode;
+        let r = publisher::report(
+            &raw,
+            Some(&mut &EXPORT[..]),
+            &p,
+            now(),
+            Some(&rules),
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(r.outcome, publisher::Outcome::Met);
+        assert_eq!(r.production_eligible, mode == Some(false));
+        assert_eq!(r.success(), r.production_eligible);
+        let unassessed =
+            publisher::report(&raw, Some(&mut &EXPORT[..]), &p, now(), None, None, None).unwrap();
+        assert!(!unassessed.success());
+    }
+}

@@ -198,13 +198,17 @@ impl Policy {
         }
         Ok(p)
     }
-    pub(super) fn simulation(&self) -> bool {
-        self.simulation == Some(true)
-            || self.issuer == "https://witness.example"
+    pub(super) fn simulation(&self) -> Option<bool> {
+        if self.issuer == "https://witness.example"
             || self
                 .keys
                 .iter()
                 .any(|k| include_str!("../example-keys.json").contains(&k.key))
+        {
+            Some(true)
+        } else {
+            self.simulation
+        }
     }
     pub(super) fn pins(&self) -> Pins {
         Pins {

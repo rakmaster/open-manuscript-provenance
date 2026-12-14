@@ -82,7 +82,7 @@ fn main() -> Result<()> {
             }
             ensure!(
                 report.success(),
-                "verification or publisher requirements not satisfied, see report"
+                "P1 production intake is not eligible, see report blockers"
             );
             return Ok(());
         }

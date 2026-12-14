@@ -30,7 +30,7 @@ td,th{padding:.45rem;border-bottom:1px solid #ccd9d8}pre{font-size:12px;white-sp
         );
         writeln!(
             page,
-            "<header><span>OMP / PUBLISHER REPORT</span><strong>{}</strong></header><h1>{} {}</h1><aside>Publisher requirements · <b>{}</b><br><small>Trust policy {} · revision {} · {}</small></aside><p>{}</p><ul>",
+            "<header><span>OMP / PUBLISHER REPORT</span><strong>{}</strong></header><h1>{} {}</h1><aside>Production intake · <b>{}</b><br>Editorial criteria · <b>{}</b><br><small>Trust policy {} · revision {} · {}</small></aside><p>{}</p><ul>",
             self.designation,
             self.level.map_or("", |l| match l {
                 Level::E1 => "E1",
@@ -38,12 +38,24 @@ td,th{padding:.45rem;border-bottom:1px solid #ccd9d8}pre{font-size:12px;white-sp
                 Level::E3 => "E3",
             }),
             self.label,
+            if self.production_eligible {
+                "Eligible"
+            } else {
+                "Not eligible"
+            },
             self.outcome.label(),
             esc(self.policy_id),
             self.policy_revision,
             esc(&self.evaluated),
             self.limitation
         )?;
+        for code in &self.blockers {
+            writeln!(
+                page,
+                "<li>Intake blocked · {}</li>",
+                esc(&code.replace('_', " "))
+            )?;
+        }
         for e in &self.exceptions {
             writeln!(page, "<li>{}</li>", esc(e))?
         }
@@ -55,19 +67,22 @@ td,th{padding:.45rem;border-bottom:1px solid #ccd9d8}pre{font-size:12px;white-sp
                 esc(&c.id),
                 c.revision
             )?;
-            for b in &c.bounds {
-                if let Some(date) = &b.deadline {
-                    writeln!(
-                        page,
-                        "<p>Receipt {} must have an independent upper bound on or before {}.</p>",
-                        b.seq,
-                        esc(date)
-                    )?
-                }
-            }
+        }
+        for b in &self.bounds {
+            writeln!(
+                page,
+                "<p><b>{} · {}</b><br>Sequence {} · deadline {}<br>Independent upper bound {}</p>",
+                esc(&b.target),
+                b.outcome.label(),
+                b.seq.map_or_else(|| "unresolved".into(), |i| i.to_string()),
+                esc(b.deadline.as_deref().unwrap_or("none")),
+                esc(b.upper.as_deref().unwrap_or("unavailable"))
+            )?;
         }
         for (name, result) in &self.requirements {
-            writeln!(page, "<p>{} · {}</p>", esc(name), result.label())?
+            if !name.starts_with("direct bound ") {
+                writeln!(page, "<p>{} · {}</p>", esc(name), result.label())?
+            }
         }
         writeln!(
             page,
@@ -88,6 +103,13 @@ td,th{padding:.45rem;border-bottom:1px solid #ccd9d8}pre{font-size:12px;white-sp
                 esc(self.subject.issuer.as_deref().unwrap_or("Unavailable")),
                 esc(&t.witness_operator),
                 esc(&t.status_as_of)
+            )?;
+            writeln!(
+                page,
+                "<p>Policy current · {}. Required trust bounds met · {}. Expires {}.</p>",
+                t.current,
+                t.required_bounds_met,
+                esc(&t.expires)
             )?;
             page.push_str("<table><thead><tr><th>Receipt</th><th>Witness time</th><th>Witness</th><th>Independent upper bound</th></tr></thead><tbody>");
             for d in &t.receipts {

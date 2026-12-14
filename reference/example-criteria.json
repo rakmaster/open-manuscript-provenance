@@ -5,6 +5,6 @@
   "history": true,
   "sessions": null,
   "bounds": [
-    { "seq": 3, "deadline": "2026-07-01T00:00:00Z" }
+    { "role": "export", "deadline": "2026-07-01T00:00:00Z" }
   ]
 }

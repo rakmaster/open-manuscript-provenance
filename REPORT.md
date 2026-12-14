@@ -20,7 +20,7 @@ Assign exactly the highest satisfied row. The conditions are cumulative. Use the
 |---|---|---|
 | E1 | Witnessed export | Exact file match, valid base package including all disclosed openings, valid signatures and links throughout, and every witness decision accepted under T1 |
 | E2 | Independently timed export | E1 and a usable **direct** independent upper bound U on receipt N |
-| E3 | Independently timed export and history | E2 and valid H1 with its own usable **direct** independent bound on receipt N − 1 |
+| E3 | Independently timed export and history snapshot | E2 and valid H1 with its own usable **direct** independent bound on receipt N − 1 |
 
 If E1 fails, show **No level** and reasons. A retired key accepted on the witness clock qualifies under the configured T1 policy only with that reliance disclosed. Test anchors MUST produce conspicuously simulated results only. An explicitly distrusted witness cannot be overridden by a timestamp.
 
@@ -28,9 +28,9 @@ E3 attests to the committed history file as a whole. It gives no independent dat
 
 An invalid optional artifact cannot support its corresponding claim. If the underlying base checks still pass, keep the independently supported lower level and display the failure beside it. For example, a changed H1 file may leave E2 intact, while a changed opening that breaks the base commitment eliminates every level. A stripped token and a token never obtained may look identical. Never infer intent.
 
-## 3. Publisher requirements
+## 3. Editorial criteria
 
-Freeze the criteria before evaluation. Record a policy identifier and revision, minimum level, required disclosures, sequences requiring direct bounds and any inclusive UTC deadlines. Do not allow submitter-provided criteria to weaken them. Report every requirement separately, then aggregate.
+Freeze the criteria before evaluation. Record a policy identifier and revision, minimum level, required disclosures, targets requiring direct bounds and any inclusive UTC deadlines. Do not allow submitter-provided criteria to weaken them. Report every requirement separately, then aggregate.
 
 | Result | Meaning |
 |---|---|
@@ -40,13 +40,36 @@ Freeze the criteria before evaluation. Record a policy identifier and revision, 
 
 A definitive unmet condition takes precedence over an undetermined one. Otherwise any unresolved prerequisite yields Undetermined. Evaluate the underlying checks for the required level before comparing levels. Missing optional data has no effect. If no editorial policy was selected show **Not evaluated**. No policy outcome constitutes a publishing decision.
 
+Each time requirement MUST name exactly one target and include a deadline or null. Reject duplicate targets. Use a role for a recurring rule. Resolve export to N after E1, history to N − 1 after E1 and H1, and activity to N − 2 after E1, H1 and S1. A missing or failed prerequisite leaves the role unbound. An unresolved prerequisite propagates uncertainty. Never infer a role from an adjacent receipt alone. A fixed positive sequence explicitly targets that receipt and remains fixed across submissions. Report target, resolved sequence, direct upper bound, deadline and outcome together. An export bound does not establish when the publisher received a submission.
+
 For an inclusive deadline D require a usable direct U ≤ D for the exact requested receipt. Compare without rounding. A later bound does not prove late creation. If S1 coverage is required, specify whether the requirement is a valid S1 file, nonempty session evidence, or assignment of every eligible revision. The last requires at least one eligible revision and zero unassigned. Report recording gaps independently. Avoid criteria based on author behavior or writing speed.
+
+### 3.1. Production intake eligibility
+
+Expose four separate results. The evidence level describes this submission. The editorial outcome covers the selected criteria. T1 reports trust and timing requirements. The Boolean production_eligible controls automated intake under these policies. None decides publication or certifies a person. Do not label an editorial outcome as satisfaction of all publisher requirements.
+
+A verifier MUST default to ineligible and report all applicable blockers. Require every condition below for eligibility.
+
+1. The publisher has explicitly designated the trust environment as live. Known fixture keys and issuers always force simulation. Mark all other test anchors in the publisher-controlled policy. Missing mode is review-only. Simulation can illustrate any level or editorial result but MUST never qualify for production.
+2. The export earns E1 or higher, the chain is trusted, and trust information is current.
+3. Explicit editorial criteria are Met and all mandatory T1 bounds are satisfied. Not evaluated, Undetermined and Not demonstrated all prevent eligibility.
+4. Every supplied token, history and activity file validates. An omitted optional disclosure does not penalize eligibility. Failed optional evidence blocks automated intake while preserving independently supported levels and editorial results. Withheld history or activity cannot satisfy an explicit requirement.
+
+Results MUST include the trust mode, eligibility and a machine-readable list of reasons. A consumer MUST treat an absent result, input error or missing eligibility field as ineligible. Recompute from source evidence under locally provisioned policies. Never trust a received report as authorization.
+
+| Case | Level | Editorial result | Production intake |
+|---|---|---|---|
+| Simulation with complete evidence | E3 | Met | Blocked |
+| Live trust, no editorial policy | E1 | Not evaluated | Blocked |
+| Live trust, missing T1-required export bound | E1 | Met | Blocked |
+| Live trust, valid E2 with a failed optional H1 | E2 | Met for E2 alone | Blocked |
+| Live trust, all required checks passed, optional S1 omitted | E2 | Met | Eligible |
 
 ## 4. Required presentation
 
 Use this order for a full report. A summary MUST expose the level, policy result, material exceptions and limitations together, with access to the detailed checks. Do not rely on color alone.
 
-1. **Decision.** Show the code and label or No level, policy outcome, exceptions and the human-authorship limitation. Identify verifier and version, UTC evaluation time, profile versions, trust policy revision, freshness and editorial criteria.
+1. **Decision.** Show the code and label or No level, trust mode, editorial outcome, T1 decision, production eligibility, blockers, exceptions and the human-authorship limitation. Identify verifier and version, UTC evaluation time, profile versions, trust policy revision, freshness and editorial criteria.
 2. **File and package.** Show the actual and expected export digests, comparison, package digest, subject identifiers, receipt range and disclosed opening sequences. Do not imply chain completeness beyond N.
 3. **Trust and time.** Include the T1 §6 record per receipt, including reasons and all warnings. Separate witness-reported receipt times, independent upper bounds and client-reported dates. Count only directly bounded receipts. Mark a missing bound explicitly. Give each deadline its own outcome.
 4. **History.** State H1 status and binding. For valid H1 show baseline and final lengths, revision count, gaps, unknown-source additions and separate per-kind totals under H1 §3. Do not count merge adjustments as user edits.

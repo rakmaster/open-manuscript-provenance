@@ -100,7 +100,9 @@ fn disclosure_modes() {
     for mode in ["file", "nonempty", "all"] {
         let c = rules(Some(mode));
         let full = evaluate(&p, Some(&c), PACKAGE, EXPORT, Some(HISTORY), Some(ACTIVITY));
-        assert!(full.success());
+        assert_eq!(full.outcome, Outcome::Met);
+        assert!(!full.success());
+        assert_eq!(full.blockers, ["simulation"]);
         let private = evaluate(&p, Some(&c), PACKAGE, EXPORT, Some(HISTORY), None);
         assert_eq!(private.level, full.level);
         assert_eq!(private.outcome, Outcome::NotDemonstrated);
@@ -157,4 +159,57 @@ fn rejects_policy_ambiguity() {
     c["bounds"] = json!([]);
     c["minimum"] = "E4".into();
     assert!(Criteria::parse(&serde_json::to_vec(&c).unwrap()).is_err());
+}
+
+#[test]
+fn reviewed_intake_cases() {
+    let p = Policy::parse(POLICY).unwrap();
+    let no_rules = evaluate(&p, None, PACKAGE, EXPORT, None, None);
+    assert_eq!(no_rules.blockers, ["simulation", "editorial_not_evaluated"]);
+    assert!(!no_rules.success());
+    let mut snapshot: Value = serde_json::from_slice(POLICY).unwrap();
+    snapshot["simulation"] = false.into();
+    snapshot["required"] = json!([{"seq":3,"deadline":null}]);
+    let p = Policy::parse(&serde_json::to_vec(&snapshot).unwrap()).unwrap();
+    let c = rules(None);
+    let r = evaluate(&p, Some(&c), PACKAGE, EXPORT, Some(HISTORY), None);
+    assert_eq!(r.outcome, Outcome::Met);
+    assert_eq!(r.level, Some(Level::E1));
+    assert_eq!(r.blockers, ["simulation", "trust_bound_unmet"]);
+    assert!(!r.success());
+    let html = r.html().unwrap();
+    assert!(html.contains("Not eligible") && html.contains("Editorial criteria · <b>Met"));
+}
+
+#[test]
+fn roles_follow_the_bound_files() {
+    let p = Policy::parse(POLICY).unwrap();
+    let mut v: Value = serde_json::from_slice(CRITERIA).unwrap();
+    v["bounds"] = json!([{"role":"export","deadline":null},{"role":"history","deadline":null},{"role":"activity","deadline":null},{"seq":1,"deadline":null}]);
+    let c = Criteria::parse(&serde_json::to_vec(&v).unwrap()).unwrap();
+    let r = evaluate(&p, Some(&c), PACKAGE, EXPORT, Some(HISTORY), Some(ACTIVITY));
+    assert_eq!(
+        r.bounds.iter().map(|b| b.seq).collect::<Vec<_>>(),
+        [Some(3), Some(2), Some(1), Some(1)]
+    );
+    let short = evaluate(
+        &p,
+        Some(&c),
+        include_bytes!("../../examples/evidence.json"),
+        include_bytes!("../../examples/export.txt"),
+        None,
+        None,
+    );
+    assert_eq!(short.bounds[0].seq, Some(2));
+    assert_eq!(short.bounds[1].seq, None);
+    assert_eq!(short.bounds[2].seq, None);
+    assert_eq!(short.bounds[3].seq, Some(1));
+    for invalid in [
+        json!({"seq":1,"role":"export","deadline":null}),
+        json!({"role":"other","deadline":null}),
+        json!({"deadline":null}),
+    ] {
+        v["bounds"] = json!([invalid]);
+        assert!(Criteria::parse(&serde_json::to_vec(&v).unwrap()).is_err());
+    }
 }

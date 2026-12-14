@@ -120,9 +120,9 @@ ess_cert_id_alg = sha256
     run(TS, "sealed.json", "2", "q2", "request", OID)
     openssl("ts", "-reply", "-config", "ca.cnf", "-queryfile", "q2", "-out", "reply2")
     run(TS, "sealed.json", "2", "both.json", "attach", "q2", "reply2", "policy.json")
-    def publisher(package, level, deadline, history=True, ok=True):
+    def publisher(package, level, deadline, history=True, ok=False):
         save("criteria.json", dict(id="Lab", revision=1, minimum=level, history=False,
-                                    sessions=None, bounds=[dict(seq=3, deadline=deadline)]))
+                                    sessions=None, bounds=[dict(role="export", deadline=deadline)]))
         extra = ["--history", EXAMPLES / "history/history.json"] if history else []
         return json.loads(run(BIN / "omp-verify", package, EXAMPLES / "history/export.txt",
                              "--policy", "policy.json", "--report", "json", "--criteria",
@@ -130,6 +130,8 @@ ess_cert_id_alg = sha256
     assert publisher("sealed.json", "E2", upper)["level"] == "E2"
     full = publisher("both.json", "E3", upper)
     assert full["level"] == "E3" and full["outcome"] == "Met"
+    assert full["blockers"] == ["simulation"] and not full["production_eligible"]
+    assert full["bounds"][0]["upper"] == upper and full["bounds"][0]["seq"] == 3
     assert full["activity"] is None and full["directly_bounded"] == 2
     assert publisher("both.json", "E2", upper, history=False)["level"] == "E2"
     late = publisher("sealed.json", "E2", utc(-60), ok=False)

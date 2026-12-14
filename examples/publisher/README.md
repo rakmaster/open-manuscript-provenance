@@ -1,7 +1,7 @@
 # Simulated publisher report · P1
 
 **E1 · Witnessed export (test key only)**
-**Publisher requirements not demonstrated.** The submitted bytes match. No independent timestamp accompanies the export. The publisher requires E2, valid H1 and a direct export bound by 1 July 2026 00:00:00 UTC inclusive. The history requirement is met. The evidence cannot establish the deadline. This says nothing about human authorship or whether the writing occurred before July.
+**Production intake blocked. Editorial criteria not demonstrated.** The submitted bytes match. No independent timestamp accompanies the export. The publisher requires E2, valid H1 and a direct bound on the final export by 1 July 2026 00:00:00 UTC inclusive. The history requirement is met. The evidence cannot establish the deadline. This says nothing about human authorship or whether the writing occurred before July.
 
 ## Evaluation record
 

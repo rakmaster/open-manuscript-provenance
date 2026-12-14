@@ -16,7 +16,7 @@ assert.equal(evidence.timestamps.length,0)
 const missing = {state:'unavailable'}
 const fixture = {base:['pass','pass','pass'], history:'pass', activity:'pass',
   eligible:summary.eligible,assigned:summary.assigned,times:evidence.receipts.map(() => missing)}
-const policy = {minimum:'E2',history:true,bounds:[{seq:3,deadline:100n}]}
+const policy = {minimum:'E2',history:true,bounds:[{role:'export',deadline:100n}]}
 const sample = decide(fixture,policy)
 assert.equal(sample.level,'E1')
 assert.equal(sample.outcome,'Not demonstrated')
@@ -51,4 +51,20 @@ test(both,'E3','Not demonstrated',{minimum:'E3',bounds:[{seq:1}]})
 test(timed,'E2','Not evaluated',null)
 const warning = test({...both,activity:'fail'},'E3','Met')
 assert.deepEqual(warning.exceptions[0],['S1','fail'])
+
+
+const context = {simulation:false,current:true,trustedChain:true,requiredBoundsMet:true}
+const byRole = {minimum:'E2',bounds:[{role:'export',deadline:100n}]}
+const ready = decide({...fixture,...timed},byRole,context)
+assert.equal(ready.bounds[0].seq,3)
+assert.equal(ready.production_eligible,true)
+assert.equal(decide({...fixture,...timed},null,context).production_eligible,false)
+assert.equal(decide({...fixture,...timed},byRole,{...context,simulation:true}).production_eligible,false)
+const unmet = decide({...fixture,...timed},byRole,{...context,requiredBoundsMet:false})
+assert.equal(unmet.outcome,'Met')
+assert.deepEqual(unmet.blockers,['trust_bound_unmet'])
+assert.equal(unmet.production_eligible,false)
+assert.equal(warning.production_eligible,false)
+assert.equal(decide({...fixture,...both}, {minimum:'E3',bounds:[{role:'history',deadline:99n}]}, context).bounds[0].seq,2)
+assert.equal(decide({...fixture,...both,history:'unavailable'}, {minimum:'E2',bounds:[{role:'history'}]}, context).outcome,'Not demonstrated')
 console.log('Publisher decision checks passed. No real certification issued.')

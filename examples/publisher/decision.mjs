@@ -10,7 +10,7 @@ function combine(states) {
   return 'Met'
 }
 
-export function decide(e, policy) {
+function editorial(e, policy) {
   const {base, history, activity, times} = e
   assert.ok(Array.isArray(base) && base.length > 0)
   assert.ok(Array.isArray(times) && times.length > 0)
@@ -37,7 +37,7 @@ export function decide(e, policy) {
   flag('H1',history)
   flag('S1',activity)
   times.forEach((t,i) => flag('time '+(i+1),t.state))
-  if (!policy) return {...result,outcome:'Not evaluated'}
+  if (!policy) return {...result,bounds:[],outcome:'Not evaluated'}
 
   const index = codes.indexOf(policy.minimum)-1
   assert.ok(index >= 0)
@@ -59,15 +59,49 @@ export function decide(e, policy) {
     }
     requireCheck('sessions '+policy.sessions,states)
   }
-  for (const {seq,deadline} of policy.bounds ?? []) {
-    assert.ok(Number.isSafeInteger(seq) && seq > 0)
-    const t = nth(seq)
-    const states = [t.state]
-    if (deadline !== undefined) {
+  const bounds = []
+  const seen = new Set()
+  for (const b of policy.bounds ?? []) {
+    const {role,deadline} = b
+    assert.ok(Object.hasOwn(b,'seq') !== Object.hasOwn(b,'role'))
+    const target = role ?? `receipt ${b.seq}`
+    assert.ok(!seen.has(target))
+    seen.add(target)
+    let seq = b.seq
+    const binding = [...base]
+    if (Object.hasOwn(b,'role')) {
+      assert.ok(['export','history','activity'].includes(role))
+      if (role !== 'export') binding.push(history)
+      if (role === 'activity') binding.push(activity)
+      seq = n - ['export','history','activity'].indexOf(role)
+      if (combine(binding) !== 'Met' || seq < 1) seq = null
+    } else assert.ok(Number.isSafeInteger(seq) && seq > 0)
+    const t = seq === null ? null : nth(seq)
+    const states = t ? [t.state] : combine(binding) === 'Met' ? ['unavailable'] : binding
+    if (deadline != null) {
       assert.equal(typeof deadline,'bigint')
-      if (t.state === 'pass') states.push(t.upper <= deadline ? 'pass':'fail')
+      if (t?.state === 'pass') states.push(t.upper <= deadline ? 'pass':'fail')
     }
-    requireCheck('direct time '+seq,states)
+    requireCheck('direct bound '+target,states)
+    bounds.push({target,seq,deadline:deadline ?? null,upper:t?.upper ?? null,outcome:combine(states)})
   }
+  result.bounds = bounds
   return {...result,details,outcome:combine(required)}
+}
+
+// Inputs are trusted verifier outputs. Missing operational context never qualifies.
+export function decide(e, policy, context = {}) {
+  const result = editorial(e, policy)
+  const blockers = []
+  if (context.simulation !== false) blockers.push(context.simulation === true ? 'simulation' : 'trust_mode_unspecified')
+  if (result.level === 'none') blockers.push('no_evidence_level')
+  if (result.outcome !== 'Met') blockers.push('editorial_'+result.outcome.toLowerCase().replaceAll(' ','_'))
+  if (context.current !== true) blockers.push('trust_not_current')
+  if (context.trustedChain !== true) blockers.push('chain_not_trusted')
+  if (context.requiredBoundsMet !== true) blockers.push('trust_bound_unmet')
+  if (e.times.some(t => !['pass','unavailable'].includes(t.state))) blockers.push('timestamp_not_validated')
+  for (const name of ['history','activity']) {
+    if (e[name] !== 'pass' && (e[name] !== 'unavailable' || context[name+'Supplied'])) blockers.push(name+'_not_validated')
+  }
+  return {...result,production_eligible:blockers.length===0,blockers}
 }
