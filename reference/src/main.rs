@@ -129,7 +129,7 @@ fn main() -> Result<()> {
                     &package,
                     s,
                     &policy,
-                    std::time::SystemTime::now().into(),
+                    jiff::Timestamp::now(),
                     criteria.as_ref(),
                     requirements,
                 )?;
@@ -153,7 +153,7 @@ fn main() -> Result<()> {
                 &package,
                 export.as_mut().map(|f| f as &mut dyn Read),
                 &policy,
-                std::time::SystemTime::now().into(),
+                jiff::Timestamp::now(),
                 criteria.as_ref(),
                 history.as_deref(),
                 activity.as_deref(),
@@ -176,7 +176,7 @@ fn main() -> Result<()> {
             &package,
             File::open(&args.export).context("opening export")?,
             &policy,
-            std::time::SystemTime::now().into(),
+            jiff::Timestamp::now(),
             history.as_deref(),
             activity.as_deref(),
         )?

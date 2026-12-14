@@ -132,12 +132,7 @@ impl Point {
             value(self.tsa.as_deref())
         )?;
         if let Some([lo, hi]) = self.interval {
-            writeln!(
-                page,
-                "<p>Issuance window · {} to {}</p>",
-                lo.to_rfc3339(),
-                hi.to_rfc3339()
-            )?;
+            writeln!(page, "<p>Issuance window · {} to {}</p>", lo, hi)?;
         }
         if let Some(ns) = self.generation_minus_received_ns {
             writeln!(

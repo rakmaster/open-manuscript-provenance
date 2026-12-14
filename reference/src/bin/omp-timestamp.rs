@@ -51,7 +51,7 @@ fn main() -> Result<()> {
             &read(request)?,
             &read(response)?,
             &trust::Policy::parse(&read(policy)?)?,
-            std::time::SystemTime::now().into(),
+            jiff::Timestamp::now(),
         )?,
     };
     OpenOptions::new()

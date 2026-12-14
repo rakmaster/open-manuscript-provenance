@@ -5,10 +5,10 @@ pub mod publisher;
 pub mod trust;
 use anyhow::{Context, Result, ensure};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
-use chrono::NaiveDateTime;
 use ed25519_dalek::{Signature, VerifyingKey};
 pub use history::HistorySummary;
 pub use history::activity::{ActivityRow, ActivitySummary};
+pub use jiff::Timestamp;
 use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, io::Read};
@@ -159,7 +159,7 @@ pub fn verify_with_policy(
     package: &[u8],
     export: impl Read,
     policy: &trust::Policy,
-    now: chrono::DateTime<chrono::Utc>,
+    now: Timestamp,
     history: Option<&[u8]>,
     activity: Option<&[u8]>,
 ) -> Result<Summary> {
@@ -178,7 +178,7 @@ fn run(
     pins: Pins,
     history: Option<&[u8]>,
     activity: Option<&[u8]>,
-    policy: Option<(&trust::Policy, chrono::DateTime<chrono::Utc>)>,
+    policy: Option<(&trust::Policy, Timestamp)>,
 ) -> Result<Summary> {
     ensure!(
         activity.is_none() || history.is_some(),
@@ -275,12 +275,8 @@ fn check_chain(p: &Package, pins: Pins, strict: bool) -> Result<ChainChecks> {
             ensure!(linked, "receipt {seq}: broken link");
         }
         binary::<32>(&b.commitment)?;
-        let fmt = "%Y-%m-%dT%H:%M:%SZ";
-        let t = NaiveDateTime::parse_from_str(&b.received, fmt).context("invalid received time")?;
-        ensure!(
-            b.received.len() == 20 && t.format(fmt).to_string() == b.received,
-            "noncanonical received time"
-        );
+        ensure!(b.received.len() == 20, "noncanonical received time");
+        trust::instant(&b.received).context("invalid received time")?;
         let sig = Signature::from_bytes(&binary(&r.sig)?);
         let signature = match keys.get(&b.kid).filter(|_| b.issuer == pins.issuer) {
             None => "unresolved",

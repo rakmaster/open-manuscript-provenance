@@ -74,12 +74,16 @@ fn generated(time: &Any) -> Result<Instant> {
             && !frac.ends_with('0'),
         "invalid genTime or unsupported precision"
     );
-    let t = NaiveDateTime::parse_from_str(text, "%Y%m%d%H%M%S%.f")?.and_utc();
-    ensure!(
-        t.timestamp_subsec_nanos() < 1_000_000_000,
-        Unsupported("unsupported leap second")
-    );
-    Ok(t)
+    ensure!(&base[12..] != "60", Unsupported("unsupported leap second"));
+    instant(&format!(
+        "{}-{}-{}T{}:{}:{}Z",
+        &base[..4],
+        &base[4..6],
+        &base[6..8],
+        &base[8..10],
+        &base[10..12],
+        &text[12..]
+    ))
 }
 fn accuracy(a: &Accuracy) -> Result<u64> {
     let mut us = a
@@ -375,10 +379,10 @@ fn revocation(
             .to_unix_duration()
             .as_secs() as i64;
         for (i, point) in [lo, hi, now].iter().enumerate() {
-            let at = point.timestamp();
+            let at = point.as_second();
             if start <= at
                 && at < end
-                && start <= now.timestamp()
+                && start <= now.as_second()
                 && (i != 2 || ((at - start) as u64) < max_age)
             {
                 covered[i] = true;
@@ -419,7 +423,7 @@ pub(super) fn check(
     let oid = info.policy.to_string();
     let mut result = TimeResult {
         policy_oid: Some(oid.clone()),
-        generated: Some(generated.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)),
+        generated: Some(generated.to_string()),
         ..Default::default()
     };
     macro_rules! finish {
@@ -469,7 +473,7 @@ pub(super) fn check(
     fs::write(path.join("token"), &bytes)?;
     fs::write(path.join("receipt"), canonical(r)?)?;
     // Only the exact configured root may anchor the chain.
-    let at = generated.timestamp().to_string();
+    let at = generated.as_second().to_string();
     if !openssl(
         path,
         &[
@@ -530,20 +534,16 @@ pub(super) fn check(
     if us > a.max_accuracy_us {
         finish!("rejected", "accuracy outside policy")
     }
-    let delta = chrono::TimeDelta::microseconds(us.try_into()?);
-    let lo = generated
-        .checked_sub_signed(delta)
-        .context("time underflow")?;
-    let hi = generated
-        .checked_add_signed(delta)
-        .context("time overflow")?;
+    let delta = jiff::SignedDuration::from_micros(us.try_into()?);
+    let lo = generated.checked_sub(delta).context("time underflow")?;
+    let hi = generated.checked_add(delta).context("time overflow")?;
     if lo > now {
         finish!("rejected", "future timestamp")
     }
     for cert in [&root, &leaf] {
         let validity = &cert.tbs_certificate.validity;
-        if lo.timestamp() < (validity.not_before.to_unix_duration().as_secs() as i64)
-            || hi.timestamp() >= validity.not_after.to_unix_duration().as_secs() as i64
+        if lo.as_second() < (validity.not_before.to_unix_duration().as_secs() as i64)
+            || hi.as_second() >= validity.not_after.to_unix_duration().as_secs() as i64
         {
             finish!("unresolved", "uncertainty crosses certificate boundary")
         }
@@ -563,7 +563,7 @@ pub(super) fn check(
     if a.independent.is_none() {
         finish!("unresolved", "unknown TSA independence")
     }
-    result.upper = Some(hi.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true));
+    result.upper = Some(hi.to_string());
     finish!(
         "bounded",
         "direct independent upper bound under local policy"

@@ -2,7 +2,7 @@
 use super::{Counts, History, Revision};
 use crate::canonical;
 use anyhow::{Context, Result, ensure};
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -105,7 +105,7 @@ pub(crate) fn validate(
     let mut days = BTreeMap::<String, ActivityRow>::new();
     let mut prior_session = None;
     for s in &a.sessions {
-        let date = NaiveDate::parse_from_str(&s.day, "%Y-%m-%d").context("invalid session date")?;
+        let date = s.day.parse::<Date>().context("invalid session date")?;
         ensure!(
             s.day.len() == 10 && !s.day.starts_with("0000") && date.to_string() == s.day,
             "invalid S1 date"

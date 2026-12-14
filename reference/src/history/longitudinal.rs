@@ -3,7 +3,7 @@ mod html;
 use super::History;
 use crate::{Package, canonical, hash, history, parse_object, publisher, trust};
 use anyhow::{Context, Result, ensure};
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -86,7 +86,7 @@ pub struct Point {
     pub received: String,
     pub direct_status: &'static str,
     pub tsa: Option<String>,
-    pub interval: Option<[DateTime<Utc>; 2]>,
+    pub interval: Option<[Timestamp; 2]>,
     pub generation_minus_received_ns: Option<i128>,
     pub export_hash: Option<String>,
     pub file: &'static str,
@@ -132,8 +132,8 @@ fn compare(a: &[u8], b: &[u8]) -> Option<Comparison> {
     })
 }
 
-fn nanos(d: TimeDelta) -> i128 {
-    i128::from(d.num_seconds()) * 1_000_000_000 + i128::from(d.subsec_nanos())
+fn nanos(d: SignedDuration) -> i128 {
+    d.as_nanos()
 }
 
 // Validated H1 graphs contain exactly the head and its transitive ancestors.
@@ -215,7 +215,7 @@ pub fn report<'a>(
     raw: &[u8],
     s: Submission<'_>,
     policy: &'a trust::Policy,
-    now: DateTime<Utc>,
+    now: Timestamp,
     criteria: Option<&'a publisher::Criteria>,
     requirements: Requirements,
 ) -> Result<Report<'a>> {
@@ -585,7 +585,7 @@ mod tests {
     fn closed_windows() {
         let policy = policy();
         let mut r = run(&policy, fixture());
-        let at = |ns| DateTime::from_timestamp_nanos(ns);
+        let at = |ns| Timestamp::from_nanosecond(ns).unwrap();
         for (p, start) in r.points.iter_mut().zip([1, 5, 9]) {
             p.interval = Some([at(start), at(start + 2)])
         }

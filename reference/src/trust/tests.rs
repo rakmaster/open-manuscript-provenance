@@ -86,8 +86,8 @@ fn cutoff_is_exclusive() {
     for (upper, outcome) in [
         (None, "unresolved"),
         (Some(c), "unresolved"),
-        (Some(c - chrono::TimeDelta::nanoseconds(1)), "accepted"),
-        (Some(recv - chrono::TimeDelta::seconds(1)), "rejected"),
+        (Some(c - jiff::SignedDuration::from_nanos(1)), "accepted"),
+        (Some(recv - jiff::SignedDuration::from_secs(1)), "rejected"),
     ] {
         assert_eq!(
             lifecycle(&k, recv, upper, now(), true, false).unwrap().0,
@@ -178,5 +178,23 @@ fn publisher_requires_explicit_mode_and_complete_live_checks() {
         let unassessed =
             publisher::report(&raw, Some(&mut &EXPORT[..]), &p, now(), None, None, None).unwrap();
         assert!(!unassessed.success());
+    }
+}
+
+#[test]
+fn utc_precision_and_calendar_boundaries() {
+    let next = instant("2024-03-01T00:00:00Z").unwrap();
+    let previous = instant("2024-02-29T23:59:59.999999999Z").unwrap();
+    assert_eq!((previous - next).as_nanos(), -1);
+    assert_eq!(instant(&previous.to_string()).unwrap(), previous);
+    for invalid in [
+        "2025-02-29T00:00:00Z",
+        "2024-02-29T23:59:60Z",
+        "2024-03-01T00:00:00.0000000001Z",
+        "2024-03-01T00:00:00+00:00",
+        "2024-03-01T00:00:00.Z",
+        "2024-03-01T00:00:00Z[UTC]",
+    ] {
+        assert!(instant(invalid).is_err(), "{invalid}");
     }
 }

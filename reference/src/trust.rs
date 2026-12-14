@@ -1,22 +1,34 @@
 //! Offline T1 evaluation. Only publisher-controlled policy supplies trust inputs.
 mod token;
 use super::*;
-use chrono::{DateTime, Utc};
+
 use std::collections::HashSet;
 pub use token::{attach, request};
 
-type Instant = DateTime<Utc>;
+type Instant = Timestamp;
 pub(crate) fn instant(s: &str) -> Result<Instant> {
+    // Restrict Jiff's broader timestamp grammar and reject leap-second normalization.
+    let raw = s.strip_suffix('Z').context("UTC time required")?;
+    let (base, fraction) = raw.split_once('.').unwrap_or((raw, ""));
     ensure!(
-        s.ends_with('Z') && s.split_once('.').is_none_or(|(_, tail)| tail.len() <= 10),
-        "UTC time required, at most nanoseconds"
+        base.len() == 19
+            && base
+                .bytes()
+                .zip(b"0000-00-00T00:00:00")
+                .all(|(c, &expected)| {
+                    if expected == b'0' {
+                        c.is_ascii_digit()
+                    } else {
+                        c == expected
+                    }
+                })
+            && &base[17..] != "60"
+            && !raw.ends_with('.')
+            && fraction.len() <= 9
+            && fraction.bytes().all(|c| c.is_ascii_digit()),
+        "invalid UTC time or precision"
     );
-    let t = s.parse::<Instant>()?;
-    ensure!(
-        t.timestamp_subsec_nanos() < 1_000_000_000,
-        "unsupported leap second"
-    );
-    Ok(t)
+    Ok(s.parse()?)
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -228,7 +240,7 @@ impl Policy {
         Ok(instant(&self.issued)? <= now
             && now < instant(&self.expires)?
             && status <= now
-            && (now - status).to_std()?.as_secs() < self.max_age_seconds)
+            && u64::try_from((now - status).as_secs())? < self.max_age_seconds)
     }
 }
 
@@ -290,7 +302,7 @@ pub(super) fn evaluate(
         policy: policy.id.clone(),
         revision: policy.revision,
         source: policy.source.clone(),
-        evaluated: now.to_rfc3339(),
+        evaluated: now.to_string(),
         status_as_of: policy.status_as_of.clone(),
         expires: policy.expires.clone(),
         current,

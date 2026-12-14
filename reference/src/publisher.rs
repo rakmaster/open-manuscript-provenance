@@ -1,7 +1,7 @@
 //! P1 reporting from the original evidence, without accepting imported verdicts.
 pub(crate) mod html;
 use super::*;
-use chrono::{DateTime, Utc};
+
 use std::collections::{BTreeMap, HashSet};
 
 #[derive(Debug, Serialize, Deserialize, Copy, Clone, PartialEq, Eq)]
@@ -377,7 +377,7 @@ pub fn report<'a>(
     package: &[u8],
     export: Option<&mut dyn Read>,
     policy: &'a trust::Policy,
-    now: DateTime<Utc>,
+    now: Timestamp,
     criteria: Option<&'a Criteria>,
     history: Option<&[u8]>,
     activity: Option<&[u8]>,
@@ -400,7 +400,7 @@ pub fn report<'a>(
         limitation: "This submission only. No finding of human authorship, absence of AI, ownership or completeness. Client dates and activity are assertions. E3 dates a snapshot. Individual edits and writing duration remain unverified. Eligibility is for intake only.",
         verifier: concat!("omp-verify ", env!("CARGO_PKG_VERSION")),
         profiles: "OMP 0.1 / H1 / S1 / T1 / P1",
-        evaluated: now.to_rfc3339(),
+        evaluated: now.to_string(),
         policy_id: &policy.id,
         policy_revision: policy.revision,
         policy_digest: hash(canonical(policy)?),
@@ -465,7 +465,7 @@ impl Report<'_> {
         &mut self,
         raw: &[u8],
         policy: &trust::Policy,
-        now: DateTime<Utc>,
+        now: Timestamp,
         h: Option<&[u8]>,
         s: Option<&[u8]>,
     ) -> Result<()> {
