@@ -2,6 +2,7 @@
 import base64
 import datetime as dt
 import hashlib
+import html
 import json
 import os
 from pathlib import Path
@@ -130,17 +131,19 @@ ess_cert_id_alg = sha256
     save("editor.json", dict(id="Lab", revision=1, minimum="E2", history=True,
                              sessions=None, bounds=[]))
 
-    def longitudinal(package, *extra, selection=(2, 4, 6)):
+    def longitudinal(package, *extra, selection=(2, 4, 6), render=False):
         data = json.loads(Path(package).read_text())
         canonical = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
         index = dict(version="omp-longitudinal/1", exports=selection,
                      package_hash=encode(hashlib.sha256(canonical).digest()))
         Path("selection.json").write_text(json.dumps(index, sort_keys=True, separators=(",", ":")))
-        return json.loads(run(BIN / "omp-verify", package, folder / "6.txt", "--policy",
-                              "lab.json", "--criteria", "editor.json", "--longitudinal",
-                              "selection.json", "--history", folder / "6.h1.json",
-                              "--snapshot-history", f"2={folder}/2.h1.json",
-                              "--snapshot-file", f"2={folder}/2.txt", "--plain-text", *extra, ok=False))
+        options = ["--report", "html"] if render else []
+        output = run(BIN / "omp-verify", package, folder / "6.txt", "--policy",
+                     "lab.json", "--criteria", "editor.json", "--longitudinal",
+                     "selection.json", "--history", folder / "6.h1.json",
+                     "--snapshot-history", f"2={folder}/2.h1.json",
+                     "--snapshot-file", f"2={folder}/2.txt", "--plain-text", *extra, *options, ok=False)
+        return output.decode() if render else json.loads(output)
 
     middle = ["--snapshot-history", f"4={folder}/4.h1.json"]
     source = folder / "evidence.json"
@@ -160,6 +163,13 @@ ess_cert_id_alg = sha256
     assert result["minimum_issuance_separation_ns"] > 0
     assert result["p1"]["level"] == "E2" and result["p1"]["outcome"] == "Met"
     assert not result["intake_eligible"] and result["gate_blockers"] == ["P1 ineligible"]
+    page = longitudinal(source, *middle, render=True)
+    assert "L1 evidence · <b>Demonstrated" in page and "Combined intake · <b>Not eligible" in page
+    assert page.count("Issuance window") == 3 and "utf8-lines/1" in page
+    record = json.loads(html.unescape(page.split("<pre>")[1].split("</pre>")[0]))
+    for field in ["points", "minimum_issuance_separation_ns", "outcome", "gate_blockers"]:
+        assert record[field] == result[field]
+    assert record["p1"]["level"] == "E2" and not record["intake_eligible"]
     assert longitudinal(source)["outcome"] == "Not demonstrated"
     altered = longitudinal(source, *middle, "--snapshot-file", f"4={folder}/6.txt")
     assert altered["outcome"] == "Inconsistent" and altered["p1"]["level"] == "E2"

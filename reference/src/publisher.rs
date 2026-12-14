@@ -1,5 +1,5 @@
 //! P1 reporting from the original evidence, without accepting imported verdicts.
-mod html;
+pub(crate) mod html;
 use super::*;
 use chrono::{DateTime, Utc};
 use std::collections::{BTreeMap, HashSet};

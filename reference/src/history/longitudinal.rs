@@ -1,4 +1,5 @@
 //! L1 evaluates original artifacts under a local policy. No imported verdicts.
+mod html;
 use super::History;
 use crate::{Package, canonical, hash, history, parse_object, publisher, trust};
 use anyhow::{Context, Result, ensure};
@@ -519,6 +520,27 @@ mod tests {
         s.files.insert(3, b"extra");
         assert_eq!(run(&policy, s).outcome, Inconsistent);
     }
+    #[test]
+    fn private_html_escapes_all_sections() {
+        let policy = policy();
+        let mut r = run(&policy, fixture());
+        let hostile = "</pre><script>alert(1)</script>";
+        r.warnings.push(hostile.into());
+        r.points[0].tsa = Some(hostile.into());
+        r.p1.exceptions.push(hostile.into());
+        let html = r.html().unwrap();
+        assert!(!html.contains("<script"));
+        assert!(html.contains("&lt;/pre&gt;&lt;script&gt;"));
+        assert!(html.contains("default-src 'none'"));
+        assert_eq!(html.matches("<!doctype html>").count(), 1);
+        assert_eq!(html.matches("<pre>").count(), 1);
+        assert!(html.contains("Not demonstrated") && html.contains("SIMULATION ONLY"));
+        assert!(html.contains("digest only") && html.contains("Text not compared"));
+        assert!(!html.contains("Rain."));
+        assert!(html.contains("Combined intake · <b>Not eligible"));
+        assert!(html.contains("P1 eligibility alone"));
+    }
+
     #[test]
     fn strict_index() {
         let i: Index = parse_object(IDX).unwrap();

@@ -25,7 +25,7 @@ struct Args {
     /// Publisher-controlled offline T1 trust policy
     #[arg(long)]
     policy: Option<PathBuf>,
-    /// Canonical L1 index. Emits combined private L1 and P1 JSON.
+    /// Canonical L1 index. Emits a private L1 and P1 report.
     #[arg(long, requires_all=["policy","history"])]
     longitudinal: Option<PathBuf>,
     /// Earlier canonical H1, specified as SEQ=PATH (repeatable)
@@ -45,7 +45,7 @@ struct Args {
     delay_tolerance_seconds: Option<u64>,
     #[arg(long, requires = "longitudinal")]
     require_files: bool,
-    /// Render a P1 report under the supplied trust policy
+    /// Render a P1 or combined L1 report under the supplied trust policy
     #[arg(long, value_enum, requires = "policy")]
     report: Option<Format>,
     /// Publisher-controlled editorial requirements for a P1 report
@@ -84,10 +84,6 @@ fn main() -> Result<()> {
                 .transpose()?;
             if let Some(path) = args.longitudinal {
                 use omp_verify::longitudinal::{self, Requirements, Submission};
-                ensure!(
-                    !matches!(args.report, Some(Format::Html)),
-                    "L1 requires JSON"
-                );
                 let index = metadata(&path)?;
                 let n = serde_json::from_slice::<serde_json::Value>(&package)?["receipts"]
                     .as_array()
@@ -137,8 +133,14 @@ fn main() -> Result<()> {
                     criteria.as_ref(),
                     requirements,
                 )?;
-                println!("{}", serde_json::to_string_pretty(&result)?);
-                ensure!(result.intake_eligible, "combined intake blocked, see JSON");
+                match args.report.unwrap_or(Format::Json) {
+                    Format::Json => println!("{}", serde_json::to_string_pretty(&result)?),
+                    Format::Html => println!("{}", result.html()?),
+                }
+                ensure!(
+                    result.intake_eligible,
+                    "combined intake blocked, see report"
+                );
                 return Ok(());
             }
             let format = args.report.context("missing report format")?;

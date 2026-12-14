@@ -2,42 +2,73 @@
 use super::*;
 use std::fmt::Write;
 
-fn esc(text: &str) -> String {
+pub(crate) fn esc(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
         .replace('\'', "&#39;")
 }
-impl Report<'_> {
-    pub fn html(&self) -> Result<String> {
-        let mut page = String::from(
-            r#"<!doctype html><html lang="en"><meta charset="utf-8">
+pub(crate) fn start(title: &str) -> String {
+    let mut page = String::from(
+        r#"<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<title>OMP publisher report</title>
+<title>"#,
+    );
+    page.push_str(&esc(title));
+    page.push_str(r#"</title>
 <style>
 html{background:#eff3f1}body{max-width:54rem;margin:2rem auto;padding:3rem 5%;color:#172a35;font:16px/1.5 system-ui;overflow-wrap:anywhere;background:white;border-top:6px solid #065e60}
 header{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;font-size:.8rem;letter-spacing:.07em}
 code{font-size:14px}small{color:#425762}h2{font-size:1.1rem}li{margin-bottom:.45rem}
 aside{padding:1rem;background:#edf7f5;border-left:3px solid #065e60}td,th{font-variant-numeric:tabular-nums}
 @media(max-width:600px){body{margin:0;padding:1rem}table{font-size:12px;table-layout:fixed}}
-h1{font:2.2rem Georgia,serif}h2,summary{border-top:1px solid #9db2b2;padding-top:1rem;margin-top:2rem}
+article{border-left:3px solid #9db2b2;padding-left:1rem;margin:1.5rem 0}article p{margin:.35rem 0}h3{margin-bottom:.45rem}h1{font:2.2rem Georgia,serif}h2,summary{border-top:1px solid #9db2b2;padding-top:1rem;margin-top:2rem}
 strong,summary{color:#065e60}summary{cursor:pointer}table{border-collapse:collapse;width:100%;text-align:left}
 td,th{padding:.45rem;border-bottom:1px solid #ccd9d8}pre{font-size:12px;white-space:pre-wrap}
-@media print{html{background:white}body{margin:0;padding:0;font-size:10pt}tr,h2{break-inside:avoid}h2,header{break-after:avoid}aside{break-inside:avoid}pre{font-size:8pt}}
+@media print{html{background:white}body{margin:0;padding:0;font-size:10pt}article,tr,h2{break-inside:avoid}h2,h3,header{break-after:avoid}aside{break-inside:avoid}pre{font-size:8pt}}
 </style><body>"#,
-        );
+    );
+
+    page
+}
+pub(crate) fn finish(
+    mut page: String,
+    record: &impl Serialize,
+    reproduction: &str,
+) -> Result<String> {
+    writeln!(
+        page,
+        "<h2>Reproduce these checks</h2><p>{}</p><details><summary>Full verification record · JSON</summary><pre>{}</pre></details></body></html>",
+        esc(reproduction),
+        esc(&serde_json::to_string_pretty(record)?)
+    )?;
+    Ok(page)
+}
+
+impl Report<'_> {
+    pub fn html(&self) -> Result<String> {
+        let mut page = start("OMP publisher report");
+        self.write_html(&mut page, false)?;
+        finish(page, self, self.reproduction)
+    }
+    pub(crate) fn write_html(&self, page: &mut String, combined: bool) -> Result<()> {
         writeln!(
             page,
-            "<header><span>OMP / PUBLISHER REPORT</span><strong>{}</strong></header><h1>{} {}</h1><aside>Production intake · <b>{}</b><br>Editorial criteria · <b>{}</b><br><small>Trust policy {} · revision {} · {}</small></aside><p>{}</p><ul>",
-            self.designation,
+            "<header><span>OMP / PUBLISHER REPORT</span><strong>{}</strong></header><h1>{} {}</h1><aside>{} · <b>{}</b><br>Editorial criteria · <b>{}</b><br><small>Trust policy {} · revision {} · {}</small></aside><p>{}</p><ul>",
+            esc(self.designation),
             self.level.map_or("", |l| match l {
                 Level::E1 => "E1",
                 Level::E2 => "E2",
                 Level::E3 => "E3",
             }),
-            self.label,
+            esc(self.label),
+            if combined {
+                "P1 eligibility alone"
+            } else {
+                "Production intake"
+            },
             if self.production_eligible {
                 "Eligible"
             } else {
@@ -47,7 +78,7 @@ td,th{padding:.45rem;border-bottom:1px solid #ccd9d8}pre{font-size:12px;white-sp
             esc(self.policy_id),
             self.policy_revision,
             esc(&self.evaluated),
-            self.limitation
+            esc(self.limitation)
         )?;
         for code in &self.blockers {
             writeln!(
@@ -118,7 +149,7 @@ td,th{padding:.45rem;border-bottom:1px solid #ccd9d8}pre{font-size:12px;white-sp
                     "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
                     d.seq,
                     esc(&d.received),
-                    d.witness,
+                    esc(d.witness),
                     esc(d.timestamp.upper.as_deref().unwrap_or(d.timestamp.status))
                 )?
             }
@@ -178,12 +209,6 @@ td,th{padding:.45rem;border-bottom:1px solid #ccd9d8}pre{font-size:12px;white-sp
                 page.push_str("<p>Session timing unavailable.</p>")
             }
         }
-        writeln!(
-            page,
-            "<h2>Reproduce these checks</h2><p>{}</p><details><summary>Full verification record · JSON</summary><pre>{}</pre></details></body></html>",
-            self.reproduction,
-            esc(&serde_json::to_string_pretty(self)?)
-        )?;
-        Ok(page)
+        Ok(())
     }
 }
