@@ -1,5 +1,6 @@
 //! Experimental offline OMP 0.1 checks against caller-provided key pins.
 mod history;
+pub mod trust;
 use anyhow::{Context, Result, ensure};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use chrono::NaiveDateTime;
@@ -67,7 +68,7 @@ struct Package {
     version: String,
     receipts: Vec<Receipt>,
     openings: Vec<Opening>,
-    timestamps: Vec<serde_json::Value>,
+    timestamps: Vec<trust::Stamp>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -118,6 +119,7 @@ pub struct Summary {
     pub clock_regressions: Vec<u64>,
     pub history: Option<HistorySummary>,
     pub activity: Option<ActivitySummary>,
+    pub trust: Option<trust::Report>,
     pub scope: &'static str,
 }
 
@@ -135,16 +137,53 @@ pub fn verify(
 /// Check S1 only when explicitly supplied. A disclosed activity file requires H1.
 pub fn verify_with_activity(
     package: &[u8],
-    mut export: impl Read,
+    export: impl Read,
     pins: &[u8],
     history: Option<&[u8]>,
     activity: Option<&[u8]>,
 ) -> Result<Summary> {
+    run(
+        package,
+        export,
+        parse_object(pins).context("key pins")?,
+        history,
+        activity,
+        None,
+    )
+}
+
+/// Evaluate every receipt at an independently selected UTC instant.
+pub fn verify_with_policy(
+    package: &[u8],
+    export: impl Read,
+    policy: &trust::Policy,
+    now: chrono::DateTime<chrono::Utc>,
+    history: Option<&[u8]>,
+    activity: Option<&[u8]>,
+) -> Result<Summary> {
+    run(
+        package,
+        export,
+        policy.pins(),
+        history,
+        activity,
+        Some((policy, now)),
+    )
+}
+fn run(
+    package: &[u8],
+    mut export: impl Read,
+    pins: Pins,
+    history: Option<&[u8]>,
+    activity: Option<&[u8]>,
+    policy: Option<(&trust::Policy, chrono::DateTime<chrono::Utc>)>,
+) -> Result<Summary> {
+    let mut checks = vec![];
     ensure!(
         activity.is_none() || history.is_some(),
         "S1 requires H1 history"
     );
-    let pins: Pins = parse_object(pins).context("key pins")?;
+
     let origin = url::Url::parse(&pins.issuer)?;
     ensure!(
         origin.scheme() == "https" && origin.origin().ascii_serialization() == pins.issuer,
@@ -162,8 +201,8 @@ pub fn verify_with_activity(
     let p: Package = parse_object(package).context("package")?;
     ensure!(p.version == "0.1", "unsupported OMP version");
     ensure!(
-        p.timestamps.is_empty(),
-        "unsupported timestamp evidence (T1 not implemented)"
+        policy.is_some() || p.timestamps.is_empty(),
+        "unsupported timestamp evidence in pins mode, supply --policy"
     );
     let project = &p.receipts.first().context("no receipts")?.body.project;
     binary::<16>(project)?;
@@ -176,8 +215,14 @@ pub fn verify_with_activity(
             b.seq == seq && seq <= MAX && b.version == p.version && b.project == *project,
             "receipt {seq}: sequence, project or version mismatch"
         );
-        ensure!(b.issuer == pins.issuer, "receipt {seq}: unpinned issuer");
-        ensure!(b.previous == previous, "receipt {seq}: broken link");
+        ensure!(
+            b.issuer == p.receipts[0].body.issuer && !b.kid.is_empty(),
+            "mixed issuer or empty kid"
+        );
+        let linked = b.previous == previous;
+        if policy.is_none() {
+            ensure!(linked, "receipt {seq}: broken link");
+        }
         binary::<32>(&b.commitment)?;
         let fmt = "%Y-%m-%dT%H:%M:%SZ";
         let t = NaiveDateTime::parse_from_str(&b.received, fmt).context("invalid received time")?;
@@ -185,14 +230,21 @@ pub fn verify_with_activity(
             b.received.len() == 20 && t.format(fmt).to_string() == b.received,
             "noncanonical received time"
         );
-        let key = keys
-            .get(&b.kid)
-            .with_context(|| format!("receipt {seq}: unknown witness key"))?;
         let sig = Signature::from_bytes(&binary(&r.sig)?);
-        ensure!(
-            key.verify_strict(&tagged("body", b)?, &sig).is_ok(),
-            "receipt {seq}: invalid signature"
-        );
+        let signature = match keys.get(&b.kid).filter(|_| b.issuer == pins.issuer) {
+            None => "unresolved",
+            Some(k) if k.verify_strict(&tagged("body", b)?, &sig).is_ok() => "valid",
+            Some(_) => "invalid",
+        };
+        if policy.is_none() {
+            ensure!(b.issuer == pins.issuer, "receipt {seq}: unpinned issuer");
+            ensure!(
+                signature != "unresolved",
+                "receipt {seq}: unknown witness key"
+            );
+            ensure!(signature == "valid", "receipt {seq}: invalid signature");
+        }
+        checks.push((signature, linked));
         if i > 0 && b.received < p.receipts[i - 1].body.received {
             clock_regressions.push(seq)
         }
@@ -268,15 +320,25 @@ pub fn verify_with_activity(
     } else {
         (None, None)
     };
+    let trust = policy
+        .map(|(policy, now)| trust::evaluate(&p, policy, now, &checks))
+        .transpose()?;
+    // Untrusted metadata must not be published as verified writing activity.
+    let disclose = trust.as_ref().is_none_or(|report| report.trusted_chain);
     Ok(Summary {
-        issuer: pins.issuer,
+        issuer: p.receipts[0].body.issuer.clone(),
         project: project.clone(),
         export_hash,
         receipts: p.receipts.len(),
         disclosed: p.openings.len(),
         clock_regressions,
-        history,
-        activity,
-        scope: "Pinned signatures and export integrity, plus H1 and S1 when supplied. Activity is client-reported. No T1, certification or authorship determination.",
+        history: history.filter(|_| disclose),
+        activity: activity.filter(|_| disclose),
+        trust,
+        scope: if policy.is_some() {
+            "See trust decisions before relying on results. Activity is client-reported. No certification or authorship determination."
+        } else {
+            "Pinned signatures only. No T1, certification or authorship determination."
+        },
     })
 }

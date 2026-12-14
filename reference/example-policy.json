@@ -1,0 +1,32 @@
+{
+  "issuer": "https://witness.example",
+  "keys": [
+    {
+      "kid": "demo",
+      "key": "kbNx_mgG38hWnCIwrerBG-k7ErmJYQ4wfnXXHNPl7v0",
+      "start": "2026-01-01T00:00:00Z",
+      "end": null,
+      "status": "active",
+      "cutoff": null
+    },
+    {
+      "kid": "s1-test",
+      "key": "So-oTdPOn2bcURREUBg7bKc7SWu35XChzG6x0Bee8Y0",
+      "start": "2026-01-01T00:00:00Z",
+      "end": null,
+      "status": "active",
+      "cutoff": null
+    }
+  ],
+  "id": "fixture-only",
+  "revision": 1,
+  "source": "local simulation, never for production",
+  "issued": "2026-12-01T00:00:00Z",
+  "expires": "2027-01-01T00:00:00Z",
+  "status_as_of": "2026-12-01T00:00:00Z",
+  "max_age_seconds": 2678400,
+  "operator": "Fictional witness",
+  "strict_retirement": true,
+  "required": [],
+  "authorities": []
+}

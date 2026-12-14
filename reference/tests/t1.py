@@ -1,0 +1,165 @@
+"""Offline interoperability checks. Temporary test keys never leave this process tree."""
+import base64
+import datetime as dt
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+
+BASE = Path(__file__).resolve().parents[1]
+BIN = Path(os.environ.get("OMP_BIN", BASE / "target/debug")).resolve()
+EXAMPLES = BASE.parent / "examples"
+PACKAGE = EXAMPLES / "activity/evidence.json"
+OID = "1.3.6.1.4.1.32473.1"
+TS = BIN / "omp-timestamp"
+
+
+def run(*args, ok=True):
+    result = subprocess.run(args, capture_output=True)
+    if (result.returncode == 0) != ok:
+        raise RuntimeError((args, result.stderr.decode(), result.stdout[:3000]))
+    return result.stdout
+
+
+def encode(raw):
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def test():
+    def openssl(*args):
+        return run("openssl", *args)
+
+    def save(name, value):
+        Path(name).write_text(json.dumps(value))
+
+    def verify(ok=True):
+        save("policy.json", policy)
+        return json.loads(run(BIN / "omp-verify", "sealed.json", EXAMPLES / "history/export.txt",
+                              "--policy", "policy.json", "--history", EXAMPLES / "history/history.json",
+                              "--activity", EXAMPLES / "activity/activity.json", ok=ok))["trust"]
+
+    Path("ca.cnf").write_text(f"""
+[ca]
+default_ca = local
+[local]
+database = index
+crlnumber = crlnum
+new_certs_dir = .
+certificate = root.pem
+private_key = root.key
+serial = serial
+default_md = sha256
+default_days = 3
+default_crl_days = 1
+policy = names
+[names]
+commonName = supplied
+[leaf]
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature
+extendedKeyUsage = critical,timeStamping
+[tsa]
+default_tsa = clock
+[clock]
+serial = counter
+signer_cert = signer.pem
+signer_key = signer.key
+signer_digest = sha256
+default_policy = {OID}
+digests = sha256
+accuracy = millisecs:1
+clock_precision_digits = 6
+ordering = no
+tsa_name = yes
+ess_cert_id_chain = no
+ess_cert_id_alg = sha256
+""")
+    Path("index").touch()
+    for path in ["serial", "counter", "crlnum"]:
+        Path(path).write_text("01\n")
+    key = ["-newkey", "rsa:2048", "-nodes", "-sha256"]
+    openssl("req", "-new", "-x509", *key, "-days", "4", "-subj", "/CN=Test root",
+            "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+            "-keyout", "root.key", "-out", "root.pem")
+    openssl("req", "-new", *key, "-subj", "/CN=Test TSA", "-keyout", "signer.key", "-out", "signer.csr")
+    ca = ["ca", "-config", "ca.cnf", "-batch"]
+    openssl(*ca, "-extensions", "leaf", "-in", "signer.csr", "-out", "signer.pem")
+    def crl():
+        openssl(*ca, "-gencrl", "-out", "list.pem")
+        return encode(openssl("crl", "-in", "list.pem", "-outform", "DER"))
+    signer = openssl("x509", "-in", "signer.pem", "-outform", "DER")
+    tsa = dict(operator="Simulated publisher TSA", signer_sha256=encode(hashlib.sha256(signer).digest()),
+               policy_oid=OID, root_der=encode(openssl("x509", "-in", "root.pem", "-outform", "DER")),
+               crls=[crl()], max_accuracy_us=1000, status="active", independent=True, fallback_us=None)
+    now = dt.datetime.now(dt.timezone.utc)
+    def utc(delta):
+        return (now + dt.timedelta(seconds=delta)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    policy = json.loads((BASE / "example-keys.json").read_text())
+    for k in policy["keys"]:
+        k.update(status="active", start="2020-01-01T00:00:00Z", end=None, cutoff=None)
+    policy.update(id="simulation", revision=1, source="local lab", issued=utc(-3600),
+                  expires=utc(3600), status_as_of=utc(0), max_age_seconds=7200,
+                  operator="Test witness", authorities=[tsa], strict_retirement=True,
+                  required=[dict(seq=3, deadline=utc(3600))])
+    save("policy.json", policy)
+    time.sleep(1.1)  # Keep the signed uncertainty interval inside certificate and CRL validity.
+    for name in ["query", "retry"]:
+        run(TS, PACKAGE, "3", name, "request", OID)
+    openssl("ts", "-reply", "-config", "ca.cnf", "-queryfile", "query", "-out", "response")
+    run(TS, PACKAGE, "3", "bad", "attach", "retry", "response", "policy.json", ok=False)
+    run(TS, PACKAGE, "3", "sealed.json", "attach", "query", "response", "policy.json")
+    report = verify()
+    row = report["receipts"][-1]
+    assert report["trusted_chain"] and report["required_bounds_met"]
+    assert row["timestamp"]["accuracy_us"] == 1000 and row["timestamp"]["status"] == "bounded"
+    upper = row["timestamp"]["upper"]
+    policy["required"][0]["deadline"] = upper
+    assert verify()["required_bounds_met"]
+    policy["required"][0]["deadline"] = utc(-60)
+    assert not verify(False)["required_bounds_met"]
+    policy["required"][0]["deadline"] = None
+    for field, value, status in [
+        ("independent", False, "non-independent"), ("independent", None, "unresolved"),
+        ("crls", [], "unresolved"), ("status", "compromised", "rejected"),
+        ("max_accuracy_us", 999, "rejected"), ("policy_oid", "1.2.3", "rejected")
+    ]:
+        old, tsa[field] = tsa[field], value
+        assert verify(False)["receipts"][-1]["timestamp"]["status"] == status
+        tsa[field] = old
+    policy["expires"] = utc(-1)
+    assert not verify(False)["trusted_chain"]
+    policy["expires"] = utc(3600)
+    policy["keys"][1].update(status="compromised", cutoff=upper)
+    assert verify(False)["receipts"][-1]["witness"] == "unresolved"
+    policy["keys"][1].update(status="active", cutoff=None)
+    sealed = json.loads(Path("sealed.json").read_text())
+    entry = sealed["timestamps"][0]
+    original = entry["token"]
+    entry["seq"] = 2
+    save("sealed.json", sealed)
+    assert verify(False)["receipts"][1]["timestamp"]["status"] == "invalid"
+    entry["seq"] = 3
+    der = base64.urlsafe_b64decode(original + "===")
+    for bad in [der + b"x", der[:-1] + bytes([der[-1] ^ 1])]:
+        entry["token"] = encode(bad)
+        save("sealed.json", sealed)
+        assert verify(False)["receipts"][-1]["timestamp"]["status"] == "invalid"
+    entry["token"] = original
+    save("sealed.json", sealed)
+    openssl(*ca, "-revoke", "signer.pem")
+    tsa["crls"].append(crl())
+    assert verify(False)["receipts"][-1]["timestamp"]["status"] == "rejected"
+    print("T1 simulated RFC 3161 issuance, S1, lifecycle, CRL and mutation checks passed.")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as work:
+        previous = Path.cwd()
+        try:
+            os.chdir(work)
+            test()
+        finally:
+            os.chdir(previous)
