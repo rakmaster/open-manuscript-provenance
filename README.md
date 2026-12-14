@@ -44,3 +44,7 @@ The [T1 discussion draft](TRUST.md) separates witness identity, independent time
 ## Publisher reports
 
 The [P1 discussion draft](REPORT.md) defines three evidence levels and a separate publisher policy result. Run `node examples/publisher/check.mjs` for the [decision examples](examples/publisher/). No level certifies human authorship.
+
+## Rust reference implementation
+
+The experimental [omp-verify library and command-line tool](reference/) checks OMP 0.1 export integrity against separately supplied public keys and optionally validates H1. It does not yet issue P1 reports or validate independent timestamps.

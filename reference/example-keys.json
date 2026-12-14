@@ -1,0 +1,13 @@
+{
+  "issuer": "https://witness.example",
+  "keys": [
+    {
+      "kid": "demo",
+      "key": "kbNx_mgG38hWnCIwrerBG-k7ErmJYQ4wfnXXHNPl7v0"
+    },
+    {
+      "kid": "s1-test",
+      "key": "So-oTdPOn2bcURREUBg7bKc7SWu35XChzG6x0Bee8Y0"
+    }
+  ]
+}
