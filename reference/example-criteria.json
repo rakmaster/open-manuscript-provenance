@@ -1,0 +1,10 @@
+{
+  "id": "Example Press",
+  "revision": 1,
+  "minimum": "E2",
+  "history": true,
+  "sessions": null,
+  "bounds": [
+    { "seq": 3, "deadline": "2026-07-01T00:00:00Z" }
+  ]
+}

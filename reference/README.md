@@ -29,7 +29,7 @@ Exit zero prints a JSON summary of the requested checks. Nonzero indicates inval
 
 The library entry point is `omp_verify::verify(package_bytes, export_reader, pin_bytes, optional_history_bytes)`. For S1 use `omp_verify::verify_with_activity(package_bytes, export_reader, pin_bytes, Some(history_bytes), Some(activity_bytes))`. It checks the signed sequence, scope, previous links, disclosed openings, exact export and optionally H1 graph and S1 session data. Canonicalization is limited to the fixed OMP schemas with ASCII keys and safe unsigned integers. It is not a general JSON canonicalizer.
 
-Basic pins mode rejects nonempty timestamp arrays. Never strip tokens to obtain a passing result. Use the [offline T1 guide](T1.md) for publisher policy, witness rotation, timestamp requests, response validation and certificate revocation checks. Token verification requires the local OpenSSL CLI. P1 levels are not implemented. Verification grants no evidence level or authorship determination. This implementation has not undergone independent security review.
+Basic pins mode rejects nonempty timestamp arrays. Never strip tokens to obtain a passing result. Use the [offline T1 guide](T1.md) for publisher policy, witness rotation, timestamp requests, response validation and certificate revocation checks. Token verification requires the local OpenSSL CLI. Use [P1 reports](P1.md) for evidence levels and publisher requirements. Verification grants no evidence level or authorship determination. This implementation has not undergone independent security review.
 
 ## Development
 

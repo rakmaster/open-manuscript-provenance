@@ -1,0 +1,167 @@
+//! Standalone, script-free HTML. Treat all input strings as untrusted text.
+use super::*;
+use std::fmt::Write;
+
+fn esc(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+impl Report<'_> {
+    pub fn html(&self) -> Result<String> {
+        let mut page = String::from(
+            r#"<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>OMP publisher report</title>
+<style>
+html{background:#eff3f1}body{max-width:54rem;margin:2rem auto;padding:3rem 5%;color:#172a35;font:16px/1.5 system-ui;overflow-wrap:anywhere;background:white;border-top:6px solid #065e60}
+header{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;font-size:.8rem;letter-spacing:.07em}
+code{font-size:14px}small{color:#425762}h2{font-size:1.1rem}li{margin-bottom:.45rem}
+aside{padding:1rem;background:#edf7f5;border-left:3px solid #065e60}td,th{font-variant-numeric:tabular-nums}
+@media(max-width:600px){body{margin:0;padding:1rem}table{font-size:12px;table-layout:fixed}}
+h1{font:2.2rem Georgia,serif}h2,summary{border-top:1px solid #9db2b2;padding-top:1rem;margin-top:2rem}
+strong,summary{color:#065e60}summary{cursor:pointer}table{border-collapse:collapse;width:100%;text-align:left}
+td,th{padding:.45rem;border-bottom:1px solid #ccd9d8}pre{font-size:12px;white-space:pre-wrap}
+@media print{html{background:white}body{margin:0;padding:0;font-size:10pt}tr,h2{break-inside:avoid}h2,header{break-after:avoid}aside{break-inside:avoid}pre{font-size:8pt}}
+</style><body>"#,
+        );
+        writeln!(
+            page,
+            "<header><span>OMP / PUBLISHER REPORT</span><strong>{}</strong></header><h1>{} {}</h1><aside>Publisher requirements · <b>{}</b><br><small>Trust policy {} · revision {} · {}</small></aside><p>{}</p><ul>",
+            self.designation,
+            self.level.map_or("", |l| match l {
+                Level::E1 => "E1",
+                Level::E2 => "E2",
+                Level::E3 => "E3",
+            }),
+            self.label,
+            self.outcome.label(),
+            esc(self.policy_id),
+            self.policy_revision,
+            esc(&self.evaluated),
+            self.limitation
+        )?;
+        for e in &self.exceptions {
+            writeln!(page, "<li>{}</li>", esc(e))?
+        }
+        page.push_str("</ul>");
+        if let Some(c) = self.criteria {
+            writeln!(
+                page,
+                "<h2>Editorial criteria · {} · revision {}</h2>",
+                esc(&c.id),
+                c.revision
+            )?;
+            for b in &c.bounds {
+                if let Some(date) = &b.deadline {
+                    writeln!(
+                        page,
+                        "<p>Receipt {} must have an independent upper bound on or before {}.</p>",
+                        b.seq,
+                        esc(date)
+                    )?
+                }
+            }
+        }
+        for (name, result) in &self.requirements {
+            writeln!(page, "<p>{} · {}</p>", esc(name), result.label())?
+        }
+        writeln!(
+            page,
+            "<h2>Submitted file</h2><p>Comparison · {:?}</p><p>File SHA-256 · <code>{}</code></p><p>Expected · <code>{}</code></p><p>Package · <code>{}</code></p><h2>Witness and independent time</h2>",
+            self.subject.comparison,
+            esc(self.subject.actual.as_deref().unwrap_or("Unavailable")),
+            esc(self.subject.expected.as_deref().unwrap_or("Unavailable")),
+            esc(self
+                .subject
+                .package_digest
+                .as_deref()
+                .unwrap_or("Unavailable"))
+        )?;
+        if let Some(t) = &self.trust {
+            writeln!(
+                page,
+                "<p>{} · {} · status as of {}</p>",
+                esc(self.subject.issuer.as_deref().unwrap_or("Unavailable")),
+                esc(&t.witness_operator),
+                esc(&t.status_as_of)
+            )?;
+            page.push_str("<table><thead><tr><th>Receipt</th><th>Witness time</th><th>Witness</th><th>Independent upper bound</th></tr></thead><tbody>");
+            for d in &t.receipts {
+                writeln!(
+                    page,
+                    "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                    d.seq,
+                    esc(&d.received),
+                    d.witness,
+                    esc(d.timestamp.upper.as_deref().unwrap_or(d.timestamp.status))
+                )?
+            }
+            page.push_str("</tbody></table>");
+        }
+        writeln!(page, "<h2>History · {:?}</h2>", self.history_status)?;
+        if let Some(h) = &self.history {
+            writeln!(
+                page,
+                "<p>{} revisions · {} gaps · {} baseline characters · {} final characters</p>",
+                h.revisions, h.gaps, h.baseline, h.final_length
+            )?;
+            page.push_str("<table><tr><th>Client event</th><th>Added</th><th>Removed</th></tr>");
+            for (kind, count) in &h.client_reported {
+                writeln!(
+                    page,
+                    "<tr><td>{}</td><td>{}</td><td>{}</td></tr>",
+                    esc(kind),
+                    count.added,
+                    count.removed
+                )?
+            }
+            page.push_str(
+                "</table><small>Merge adjustments are separate from ordinary edits.</small>",
+            )
+        }
+        writeln!(
+            page,
+            "<h2>Client-reported activity · {:?}</h2>",
+            self.activity_status
+        )?;
+        if let Some(a) = &self.activity {
+            writeln!(
+                page,
+                "<p>{} of {} eligible revisions assigned. Editing minutes can overlap and do not measure hours worked.</p>",
+                a.assigned, a.eligible
+            )?;
+            if let Some(total) = &a.total {
+                writeln!(
+                    page,
+                    "<p>{} disclosed dates · {} sessions · {} session editing minutes</p>",
+                    a.dates, total.sessions, total.minutes
+                )?;
+                page.push_str("<table><tr><th>Month</th><th>Sessions</th><th>Editing minutes</th><th>Revisions</th></tr>");
+                for (month, row) in &a.months {
+                    writeln!(
+                        page,
+                        "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                        esc(month),
+                        row.sessions,
+                        row.minutes,
+                        row.revisions
+                    )?
+                }
+                page.push_str("</table>");
+            } else {
+                page.push_str("<p>Session timing unavailable.</p>")
+            }
+        }
+        writeln!(
+            page,
+            "<h2>Reproduce these checks</h2><p>{}</p><details><summary>Full verification record · JSON</summary><pre>{}</pre></details></body></html>",
+            self.reproduction,
+            esc(&serde_json::to_string_pretty(self)?)
+        )?;
+        Ok(page)
+    }
+}

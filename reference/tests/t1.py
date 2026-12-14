@@ -116,6 +116,28 @@ ess_cert_id_alg = sha256
     assert report["trusted_chain"] and report["required_bounds_met"]
     assert row["timestamp"]["accuracy_us"] == 1000 and row["timestamp"]["status"] == "bounded"
     upper = row["timestamp"]["upper"]
+    # P1 must derive each level from the signed files, not from a submitted verdict.
+    run(TS, "sealed.json", "2", "q2", "request", OID)
+    openssl("ts", "-reply", "-config", "ca.cnf", "-queryfile", "q2", "-out", "reply2")
+    run(TS, "sealed.json", "2", "both.json", "attach", "q2", "reply2", "policy.json")
+    def publisher(package, level, deadline, history=True, ok=True):
+        save("criteria.json", dict(id="Lab", revision=1, minimum=level, history=False,
+                                    sessions=None, bounds=[dict(seq=3, deadline=deadline)]))
+        extra = ["--history", EXAMPLES / "history/history.json"] if history else []
+        return json.loads(run(BIN / "omp-verify", package, EXAMPLES / "history/export.txt",
+                             "--policy", "policy.json", "--report", "json", "--criteria",
+                             "criteria.json", *extra, ok=ok))
+    assert publisher("sealed.json", "E2", upper)["level"] == "E2"
+    full = publisher("both.json", "E3", upper)
+    assert full["level"] == "E3" and full["outcome"] == "Met"
+    assert full["activity"] is None and full["directly_bounded"] == 2
+    assert publisher("both.json", "E2", upper, history=False)["level"] == "E2"
+    late = publisher("sealed.json", "E2", utc(-60), ok=False)
+    assert late["level"] == "E2" and late["outcome"] == "Not demonstrated"
+    history_only = json.loads(Path("both.json").read_text())
+    history_only["timestamps"] = [t for t in history_only["timestamps"] if t["seq"] == 2]
+    save("history-only.json", history_only)
+    assert publisher("history-only.json", "E2", upper, ok=False)["level"] == "E1"
     policy["required"][0]["deadline"] = upper
     assert verify()["required_bounds_met"]
     policy["required"][0]["deadline"] = utc(-60)

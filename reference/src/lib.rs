@@ -1,5 +1,6 @@
 //! Experimental offline OMP 0.1 checks against caller-provided key pins.
 mod history;
+pub mod publisher;
 pub mod trust;
 use anyhow::{Context, Result, ensure};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
@@ -172,18 +173,73 @@ pub fn verify_with_policy(
 }
 fn run(
     package: &[u8],
-    mut export: impl Read,
+    export: impl Read,
     pins: Pins,
     history: Option<&[u8]>,
     activity: Option<&[u8]>,
     policy: Option<(&trust::Policy, chrono::DateTime<chrono::Utc>)>,
 ) -> Result<Summary> {
-    let mut checks = vec![];
     ensure!(
         activity.is_none() || history.is_some(),
         "S1 requires H1 history"
     );
 
+    let p: Package = parse_object(package).context("package")?;
+    ensure!(p.version == "0.1", "unsupported OMP version");
+    ensure!(
+        policy.is_some() || p.timestamps.is_empty(),
+        "unsupported timestamp evidence in pins mode, supply --policy"
+    );
+
+    let ChainChecks {
+        signatures: checks,
+        regressions: clock_regressions,
+    } = check_chain(&p, pins, policy.is_none())?;
+    let project = &p.receipts[0].body.project;
+    let openings = check_openings(&p)?;
+    let last = openings[&(p.receipts.len() as u64)];
+    let export_hash = file_digest(export)?;
+    ensure!(export_hash == last.file_hash, "export digest mismatch");
+    let (history, activity) = if let Some(bytes) = history {
+        let (summary, graph) = check_history(&p, &openings, bytes)?;
+        let checked = if let Some(raw) = activity {
+            Some(check_activity(&p, &openings, &graph, raw)?)
+        } else {
+            None
+        };
+        (Some(summary), checked)
+    } else {
+        (None, None)
+    };
+    let trust = policy
+        .map(|(policy, now)| trust::evaluate(&p, policy, now, &checks))
+        .transpose()?;
+    // Untrusted metadata must not be published as verified writing activity.
+    let disclose = trust.as_ref().is_none_or(|report| report.trusted_chain);
+    Ok(Summary {
+        issuer: p.receipts[0].body.issuer.clone(),
+        project: project.clone(),
+        export_hash,
+        receipts: p.receipts.len(),
+        disclosed: p.openings.len(),
+        clock_regressions,
+        history: history.filter(|_| disclose),
+        activity: activity.filter(|_| disclose),
+        trust,
+        scope: if policy.is_some() {
+            "See trust decisions before relying on results. Activity is client-reported. No certification or authorship determination."
+        } else {
+            "Pinned signatures only. No T1, certification or authorship determination."
+        },
+    })
+}
+
+struct ChainChecks {
+    signatures: Vec<(&'static str, bool)>,
+    regressions: Vec<u64>,
+}
+fn check_chain(p: &Package, pins: Pins, strict: bool) -> Result<ChainChecks> {
+    let mut checks = vec![];
     let origin = url::Url::parse(&pins.issuer)?;
     ensure!(
         origin.scheme() == "https" && origin.origin().ascii_serialization() == pins.issuer,
@@ -198,12 +254,6 @@ fn run(
             "weak key, empty or duplicate kid"
         );
     }
-    let p: Package = parse_object(package).context("package")?;
-    ensure!(p.version == "0.1", "unsupported OMP version");
-    ensure!(
-        policy.is_some() || p.timestamps.is_empty(),
-        "unsupported timestamp evidence in pins mode, supply --policy"
-    );
     let project = &p.receipts.first().context("no receipts")?.body.project;
     binary::<16>(project)?;
     let mut previous = None;
@@ -220,7 +270,7 @@ fn run(
             "mixed issuer or empty kid"
         );
         let linked = b.previous == previous;
-        if policy.is_none() {
+        if strict {
             ensure!(linked, "receipt {seq}: broken link");
         }
         binary::<32>(&b.commitment)?;
@@ -236,7 +286,7 @@ fn run(
             Some(k) if k.verify_strict(&tagged("body", b)?, &sig).is_ok() => "valid",
             Some(_) => "invalid",
         };
-        if policy.is_none() {
+        if strict {
             ensure!(b.issuer == pins.issuer, "receipt {seq}: unpinned issuer");
             ensure!(
                 signature != "unresolved",
@@ -250,6 +300,15 @@ fn run(
         }
         previous = Some(hash(tagged("receipt", r)?));
     }
+
+    Ok(ChainChecks {
+        signatures: checks,
+        regressions: clock_regressions,
+    })
+}
+type Openings<'a> = HashMap<u64, &'a Opening>;
+fn check_openings(p: &Package) -> Result<Openings<'_>> {
+    let project = &p.receipts.first().context("no receipts")?.body.project;
     let n = p.receipts.len() as u64;
     let mut openings = HashMap::new();
     for o in &p.openings {
@@ -279,6 +338,10 @@ fn run(
     }
     let last = openings.get(&n).context("missing final opening")?;
     ensure!(last.kind == "export", "final opening must be export");
+
+    Ok(openings)
+}
+fn file_digest(mut export: impl Read) -> Result<String> {
     let mut digest = Sha256::new();
     let mut buf = [0; 65536];
     loop {
@@ -289,56 +352,40 @@ fn run(
         digest.update(&buf[..count]);
     }
     let export_hash = B64.encode(digest.finalize());
-    ensure!(export_hash == last.file_hash, "export digest mismatch");
-    let (history, activity) = if let Some(bytes) = history {
-        let draft = openings.get(&(n - 1)).context("missing history opening")?;
-        ensure!(
-            draft.kind == "draft" && draft.stats.is_none() && last.stats.is_none(),
-            "invalid H1 pair"
-        );
-        ensure!(hash(bytes) == draft.file_hash, "history digest mismatch");
-        let (summary, graph) = history::validate(bytes, project, &export_hash)?;
-        let checked = if let Some(raw) = activity {
-            ensure!(n >= 3, "S1 requires three receipts");
-            let opening = openings.get(&(n - 2)).context("missing activity opening")?;
-            ensure!(
-                opening.kind == "draft" && opening.stats.is_none(),
-                "invalid S1 opening"
-            );
-            ensure!(hash(raw) == opening.file_hash, "activity digest mismatch");
-            let receipt = &p.receipts[n as usize - 3].body;
-            Some(history::activity::validate(
-                raw,
-                &graph,
-                &draft.file_hash,
-                &receipt.received[..10],
-            )?)
-        } else {
-            None
-        };
-        (Some(summary), checked)
-    } else {
-        (None, None)
-    };
-    let trust = policy
-        .map(|(policy, now)| trust::evaluate(&p, policy, now, &checks))
-        .transpose()?;
-    // Untrusted metadata must not be published as verified writing activity.
-    let disclose = trust.as_ref().is_none_or(|report| report.trusted_chain);
-    Ok(Summary {
-        issuer: p.receipts[0].body.issuer.clone(),
-        project: project.clone(),
-        export_hash,
-        receipts: p.receipts.len(),
-        disclosed: p.openings.len(),
-        clock_regressions,
-        history: history.filter(|_| disclose),
-        activity: activity.filter(|_| disclose),
-        trust,
-        scope: if policy.is_some() {
-            "See trust decisions before relying on results. Activity is client-reported. No certification or authorship determination."
-        } else {
-            "Pinned signatures only. No T1, certification or authorship determination."
-        },
-    })
+
+    Ok(export_hash)
+}
+fn check_history(
+    p: &Package,
+    openings: &Openings,
+    bytes: &[u8],
+) -> Result<(HistorySummary, history::History)> {
+    let n = p.receipts.len() as u64;
+    let last = openings[&n];
+    let draft = openings.get(&(n - 1)).context("missing history opening")?;
+    ensure!(
+        draft.kind == "draft" && draft.stats.is_none() && last.stats.is_none(),
+        "invalid H1 pair"
+    );
+    ensure!(hash(bytes) == draft.file_hash, "history digest mismatch");
+
+    history::validate(bytes, &last.project, &last.file_hash)
+}
+fn check_activity(
+    p: &Package,
+    openings: &Openings,
+    graph: &history::History,
+    raw: &[u8],
+) -> Result<ActivitySummary> {
+    let n = p.receipts.len() as u64;
+    let draft = openings[&(n - 1)];
+    ensure!(n >= 3, "S1 requires three receipts");
+    let opening = openings.get(&(n - 2)).context("missing activity opening")?;
+    ensure!(
+        opening.kind == "draft" && opening.stats.is_none(),
+        "invalid S1 opening"
+    );
+    ensure!(hash(raw) == opening.file_hash, "activity digest mismatch");
+    let receipt = &p.receipts[n as usize - 3].body;
+    history::activity::validate(raw, graph, &draft.file_hash, &receipt.received[..10])
 }

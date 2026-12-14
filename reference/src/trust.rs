@@ -6,7 +6,7 @@ use std::collections::HashSet;
 pub use token::{attach, request};
 
 type Instant = DateTime<Utc>;
-fn instant(s: &str) -> Result<Instant> {
+pub(crate) fn instant(s: &str) -> Result<Instant> {
     ensure!(
         s.ends_with('Z') && s.split_once('.').is_none_or(|(_, tail)| tail.len() <= 10),
         "UTC time required, at most nanoseconds"
@@ -28,8 +28,10 @@ pub(super) struct Stamp {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
-    id: String,
-    revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    simulation: Option<bool>,
+    pub(crate) id: String,
+    pub(crate) revision: u64,
     source: String,
     issued: String,
     expires: String,
@@ -196,6 +198,14 @@ impl Policy {
         }
         Ok(p)
     }
+    pub(super) fn simulation(&self) -> bool {
+        self.simulation == Some(true)
+            || self.issuer == "https://witness.example"
+            || self
+                .keys
+                .iter()
+                .any(|k| include_str!("../example-keys.json").contains(&k.key))
+    }
     pub(super) fn pins(&self) -> Pins {
         Pins {
             issuer: self.issuer.clone(),
@@ -293,8 +303,14 @@ pub(super) fn evaluate(
         let key = positions.get(&b.kid).filter(|_| b.issuer == policy.issuer);
         let timestamp = match stamps.get(&b.seq) {
             None => TimeResult::status("missing", "no token"),
-            Some(encoded) => token::check(encoded, r, policy, now, current)
-                .unwrap_or_else(|err| TimeResult::status("invalid", format!("{err:#}"))),
+            Some(encoded) => token::check(encoded, r, policy, now, current).unwrap_or_else(|err| {
+                let status = if err.is::<token::Unsupported>() || err.is::<std::io::Error>() {
+                    "unresolved"
+                } else {
+                    "invalid"
+                };
+                TimeResult::status(status, format!("{err:#}"))
+            }),
         };
         let upper = timestamp.upper.as_deref().map(instant).transpose()?;
         let (witness, reason) = match key {

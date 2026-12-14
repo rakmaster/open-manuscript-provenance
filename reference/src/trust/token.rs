@@ -21,6 +21,15 @@ use der::{
 use std::{fs, path::Path, process::Command};
 use x509_tsp::{Accuracy, MessageImprint, TimeStampReq, TimeStampResp, TimeStampToken, TspVersion};
 
+#[derive(Debug)]
+pub(super) struct Unsupported(&'static str);
+impl std::fmt::Display for Unsupported {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+impl std::error::Error for Unsupported {}
+
 const SHA256: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.1");
 const LIMIT: usize = 1024 * 1024;
 
@@ -54,9 +63,12 @@ fn generated(time: &Any) -> Result<Instant> {
         .context("non-UTC genTime")?;
     let (base, frac) = text.split_once('.').unwrap_or((text, ""));
     ensure!(
+        frac.len() <= 9,
+        Unsupported("unsupported genTime precision")
+    );
+    ensure!(
         base.len() == 14
             && base.bytes().all(|x| x.is_ascii_digit())
-            && frac.len() <= 9
             && frac.bytes().all(|x| x.is_ascii_digit())
             && !text.ends_with('.')
             && !frac.ends_with('0'),
@@ -65,7 +77,7 @@ fn generated(time: &Any) -> Result<Instant> {
     let t = NaiveDateTime::parse_from_str(text, "%Y%m%d%H%M%S%.f")?.and_utc();
     ensure!(
         t.timestamp_subsec_nanos() < 1_000_000_000,
-        "unsupported leap second"
+        Unsupported("unsupported leap second")
     );
     Ok(t)
 }
@@ -200,7 +212,7 @@ fn decode(bytes: &[u8]) -> Result<(Certificate, Info)> {
                 si.signature_algorithm.oid.to_string().as_str(),
                 "1.2.840.113549.1.1.1" | "1.2.840.113549.1.1.11" | "1.2.840.10045.4.3.2"
             ),
-        "unsupported CMS algorithm"
+        Unsupported("unsupported CMS algorithm")
     );
     let attrs = si
         .signed_attrs
@@ -221,7 +233,7 @@ fn decode(bytes: &[u8]) -> Result<(Certificate, Info)> {
         "missing CMS or ESS binding"
     );
     let SignerIdentifier::IssuerAndSerialNumber(id) = &si.sid else {
-        bail!("unsupported signer id")
+        bail!(Unsupported("unsupported signer id"))
     };
     ensure!(
         sd.digest_algorithms.len() == 1
@@ -236,7 +248,7 @@ fn decode(bytes: &[u8]) -> Result<(Certificate, Info)> {
         .iter()
     {
         let CertificateChoices::Certificate(c) = choice else {
-            bail!("unsupported certificate type")
+            bail!(Unsupported("unsupported certificate type"))
         };
         let t = &c.tbs_certificate;
         if t.serial_number == id.serial_number && t.issuer == id.issuer {
@@ -387,9 +399,9 @@ pub(super) fn check(
     now: Instant,
     current: bool,
 ) -> Result<TimeResult> {
-    ensure!(encoded.len() <= LIMIT * 2, "oversized token");
+    ensure!(encoded.len() <= LIMIT * 2, Unsupported("oversized token"));
     let bytes = B64.decode(encoded)?;
-    ensure!(bytes.len() <= LIMIT, "oversized token");
+    ensure!(bytes.len() <= LIMIT, Unsupported("oversized token"));
     let (leaf, info) = decode(&bytes)?;
     let expected = imprint(r)?;
     ensure!(
