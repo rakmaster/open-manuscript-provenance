@@ -1,0 +1,42 @@
+{
+  "version": "0.1",
+  "receipts": [
+    {
+      "body": {
+        "version": "0.1",
+        "issuer": "https://witness.example",
+        "kid": "demo",
+        "project": "oU0yvE8GitIVTR67YJi3Qw",
+        "seq": 1,
+        "previous": null,
+        "commitment": "t5nPYdS6Q8w3rdsTdmCUcRPyKvrVr9nzQBSLpPCHk8A",
+        "received": "2026-12-01T12:00:00Z"
+      },
+      "sig": "UN9vgYrxoXUAHs1aH5d8j4DL4zh3YfTjq0N5lhzIFw8LZODYZV-6c-c6nyqB1DYGgEORdpEXOkkD8WA8pjK6AA"
+    },
+    {
+      "body": {
+        "version": "0.1",
+        "issuer": "https://witness.example",
+        "kid": "demo",
+        "project": "oU0yvE8GitIVTR67YJi3Qw",
+        "seq": 2,
+        "previous": "IP3F4G7JPLO53MNYcvLd5tS_oPh6dOAyfQWXKl2uiJ0",
+        "commitment": "65Ws0w89MqZWEz5o-Bcn_Yc_CBOGHPqrwa_nj2Lv3ek",
+        "received": "2026-12-02T12:00:00Z"
+      },
+      "sig": "7u8fyJ9h5u0t0seiB_OZFog5z8IKjHiQLvCrYPF3e8V14g48qyi-jMV-uNy7egTcY6q-OJipQrKBA7BdQULbCw"
+    }
+  ],
+  "openings": [
+    {
+      "project": "oU0yvE8GitIVTR67YJi3Qw",
+      "seq": 2,
+      "nonce": "MsltlRoa_yvcnQ3vOu7Y5ge9vkp9q1-9XlN3c6bpME8",
+      "kind": "export",
+      "file_hash": "ufGpSDnHBQSennQf1pJJ_7BuJz9qe_dBkT3n0B-WYUQ",
+      "stats": null
+    }
+  ],
+  "timestamps": []
+}
