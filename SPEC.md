@@ -97,7 +97,7 @@ Illustrative data only. A browser verifier should hash files locally and avoid u
 
 ### 8. Decisions before release
 
-Publish test vectors and an independent verifier. Define issuer key distribution, rotation, compromise handling, long-term timestamp renewal, retention and deletion policies. Review metadata exposure, including project linkability and activity times. Specify optional evidence for comparing earlier drafts with the final text. Review [patent commitments](PATENT-POLICY.md) for existing contributions and obtain independent cryptographic and publisher review before freezing version 1.0.
+Publish test vectors and an independent verifier. Review the T1 trust model and define long-term timestamp renewal, retention and deletion policies. Review metadata exposure, including project linkability and activity times. Specify optional evidence for comparing earlier drafts with the final text. Review [patent commitments](PATENT-POLICY.md) for existing contributions and obtain independent cryptographic and publisher review before freezing version 1.0.
 
 ### 9. Encoding and interoperability notes
 
@@ -119,3 +119,7 @@ The [two-receipt example](examples/) fixes the byte conventions for a draft foll
 ### 11. Optional activity reporting
 
 [S1](ACTIVITY.md) adds one ordinary draft checkpoint immediately before the H1 pair. It binds an optional session summary to the exact H1 file. Receipt dates and client-reported editing days have different evidentiary value.
+
+### 12. Independent timing and trust
+
+[T1](TRUST.md) specifies issuer key selection, rotation, incident handling, timestamp verification and reporting under a publisher-selected policy. An independent time bound applies to the signed receipt. It cannot certify the witness clock or client activity dates.

@@ -36,3 +36,7 @@ The optional [H1 draft](HISTORY.md) defines editing events, offline branches and
 ## Writing sessions
 
 The optional [S1 draft](ACTIVITY.md) defines editing sessions, disclosure coverage and publisher reports. Run `node examples/activity/check.mjs` for a [worked report](examples/activity/).
+
+## Timestamping and witness trust
+
+The [T1 discussion draft](TRUST.md) separates witness identity, independent time evidence and publisher acceptance. The [local exercises](examples/trust/) use a temporary test authority and synthetic policy decisions.
