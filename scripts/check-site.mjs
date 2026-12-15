@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 
-const { outputDirectory: root } = JSON.parse(readFileSync('vercel.json', 'utf8'))
+// Validate Nitro's static output even when the host omits deployment settings.
+const root = 'public'
 for (const file of ['index.html', '404.html', 'mark.svg', '_nuxt']) {
   assert.ok(existsSync(join(root, file)), 'missing deployment artifact ' + file)
 }
