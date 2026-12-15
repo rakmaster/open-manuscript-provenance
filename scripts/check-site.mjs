@@ -2,8 +2,11 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 
-// Validate Nitro's static output even when the host omits deployment settings.
-const root = 'public'
+// Check the exact Build Output API package consumed by Vercel.
+const output = '.vercel/output'
+const config = JSON.parse(readFileSync(join(output, 'config.json'), 'utf8'))
+assert.equal(config.version, 3, 'expected Vercel Build Output API v3')
+const root = join(output, 'static')
 for (const file of ['index.html', '404.html', 'mark.svg', '_nuxt']) {
   assert.ok(existsSync(join(root, file)), 'missing deployment artifact ' + file)
 }

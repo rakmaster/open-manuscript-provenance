@@ -14,8 +14,7 @@ export default defineNuxtConfig({
   },
   dir: { public: 'static' },
   nitro: {
-    preset: 'static',
-    output: { publicDir: '{{ rootDir }}/public' },
+    preset: 'vercel-static',
     prerender: { crawlLinks: true, failOnError: true },
   },
 })
