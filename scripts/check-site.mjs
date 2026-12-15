@@ -17,7 +17,7 @@ const required = [
   'publishers',
   'developers',
   'about',
-  ...['h1', 's1', 't1', 'l1', 'p1'].map((code) => 'specification/' + code),
+  ...['h1', 's1', 't1', 'l1', 'p1', 'a1'].map((code) => 'specification/' + code),
   ...['implementation', 'contributing', 'patents'].map((name) => 'about/' + name),
 ]
 const html = new Map(pages.map((path) => [dirname(path), readFileSync(join(root, path), 'utf8')]))

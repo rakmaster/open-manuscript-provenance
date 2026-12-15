@@ -12,6 +12,7 @@ Read the [0.1 discussion draft](SPEC.md) and [worked example](examples/). The fo
 | Witness signature and chain | The witness signed these commitments in this order |
 | Independent timestamp | A signed receipt existed by the authority's stated time |
 | Writing statistics | A client reported these values. Their accuracy remains unknown |
+| [A1 application evidence](APPLICATION.md) | Which application was declared or verified for a particular submission |
 
 A writer can submit simulated activity or replace a draft with unrelated text. No OMP result certifies human authorship or rules out AI assistance.
 
@@ -67,3 +68,5 @@ Edit the original specification and policy files in the root directory. Nuxt Con
 Run `npm run typecheck` and `npm run generate` before publishing. Generation checks the static pages, section anchors, internal links and local GitHub targets. Run `npm run preview` to inspect the generated site. The dependency overrides keep the build on patched versions of tar, minimatch and Zod. Recheck these when updating Nuxt Content or Nitro.
 
 For Vercel, import this repository at its root and select Node.js 24. The checked-in `vercel.json` selects the static build, runs `npm ci` and `npm run build`, and uses Nitro’s `vercel-static` preset. Leave the Output Directory override off. Keep source assets in `static/`. The build checks the generated Vercel Build Output API v3 manifest in `.vercel/output/config.json` and pages in `.vercel/output/static/` before deployment. No database, credentials, witness service or Rust build is required. Review the preview deployment before adding a production domain.
+
+Run `node examples/application/check.mjs` to generate a simulated A1 disclosure covering only the export and check signature tampering and receipt substitution. The fixture re-signs the example chain with public test seeds. It is not a general verifier.
