@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 
-const root = '.output/public'
+const { outputDirectory: root } = JSON.parse(readFileSync('vercel.json', 'utf8'))
+for (const file of ['index.html', '404.html', 'mark.svg', '_nuxt']) {
+  assert.ok(existsSync(join(root, file)), 'missing deployment artifact ' + file)
+}
 const pages = readdirSync(root, { recursive: true }).filter((path) => path.endsWith('index.html'))
 const required = [
   '.',

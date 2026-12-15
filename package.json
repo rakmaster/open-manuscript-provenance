@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "npm run generate",
     "dev": "nuxt dev",
     "generate": "nuxt generate && npm test",
     "preview": "nuxt preview",

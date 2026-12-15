@@ -12,5 +12,10 @@ export default defineNuxtConfig({
       meta: [{ name: 'theme-color', content: '#faf9f5' }],
     },
   },
-  nitro: { preset: 'static', prerender: { crawlLinks: true, failOnError: true } },
+  dir: { public: 'static' },
+  nitro: {
+    preset: 'static',
+    output: { publicDir: '{{ rootDir }}/public' },
+    prerender: { crawlLinks: true, failOnError: true },
+  },
 })
