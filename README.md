@@ -52,3 +52,18 @@ The experimental [omp-verify library and command-line tool](reference/) checks O
 ## Longitudinal provenance
 
 The optional [L1 draft](LONGITUDINAL.md) connects independently timed snapshots to the submitted export. Run `node examples/longitudinal/check.mjs` for the [signed example and simulated timing cases](examples/longitudinal/). The [Rust L1 verifier](reference/L1.md) evaluates source evidence and reports L1 alongside P1.
+
+## Website
+
+The public site uses Nuxt 4, Vue 3, Nuxt Content, Nuxt UI and Tailwind CSS. Use Node.js 24 and run the following commands from this repository's root.
+
+```sh
+npm ci
+npm run dev
+```
+
+Edit the original specification and policy files in the root directory. Nuxt Content reads the allowlist in `content.config.ts` directly. Routes and profile names live in `app/utils/standard.ts`. Add new pages to the checks in `scripts/check-site.mjs`.
+
+Run `npm run typecheck` and `npm run generate` before publishing. Generation checks the static pages, section anchors, internal links and local GitHub targets. Run `npm run preview` to inspect the generated site. The dependency overrides keep the build on patched versions of tar, minimatch and Zod. Recheck these when updating Nuxt Content or Nitro.
+
+For Vercel, import this repository at its root and select Node.js 24. The checked-in `vercel.json` selects the static build, runs `npm ci` and `npm run generate`, and publishes only `.output/public`. No database, credentials, witness service or Rust build is required. Review the preview deployment before adding a production domain.
