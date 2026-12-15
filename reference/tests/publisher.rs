@@ -213,3 +213,45 @@ fn roles_follow_the_bound_files() {
         assert!(Criteria::parse(&serde_json::to_vec(&v).unwrap()).is_err());
     }
 }
+
+#[test]
+fn mandatory_profile_blocks_standalone_p1_even_when_criteria_met() {
+    let p = Policy::parse(POLICY).unwrap();
+    let mut v: Value =
+        serde_json::from_slice(include_bytes!("../example-l1-criteria.json")).unwrap();
+    v["minimum"] = "E1".into();
+    let c = Criteria::parse(&serde_json::to_vec(&v).unwrap()).unwrap();
+    let r = evaluate(&p, Some(&c), PACKAGE, EXPORT, Some(HISTORY), None);
+    assert_eq!(r.outcome, Outcome::Met);
+    assert!(r.blockers.contains(&"required_L1_not_evaluated"));
+    assert!(!r.success());
+    let hash = r.criteria_digest.as_ref().unwrap();
+    assert!(r.html().unwrap().contains(hash));
+    v["longitudinal"]["minimum_seconds"] = 0.into();
+    let other = Criteria::parse(&serde_json::to_vec(&v).unwrap()).unwrap();
+    assert_ne!(
+        evaluate(&p, Some(&other), PACKAGE, EXPORT, Some(HISTORY), None).criteria_digest,
+        r.criteria_digest
+    );
+}
+
+#[test]
+fn saved_l1_requires_explicit_valid_rules() {
+    let mut v: Value =
+        serde_json::from_slice(include_bytes!("../example-l1-criteria.json")).unwrap();
+    let rule = v["longitudinal"].clone();
+    for invalid in [Value::Null, json!({}), json!(false)] {
+        v["longitudinal"] = invalid;
+        assert!(Criteria::parse(&serde_json::to_vec(&v).unwrap()).is_err());
+    }
+    for (field, bad) in [
+        ("minimum_points", json!(1)),
+        ("minimum_seconds", json!(9007199254740992u64)),
+        ("unknown", json!(true)),
+        ("plain_text", Value::Null),
+    ] {
+        v["longitudinal"] = rule.clone();
+        v["longitudinal"][field] = bad;
+        assert!(Criteria::parse(&serde_json::to_vec(&v).unwrap()).is_err());
+    }
+}

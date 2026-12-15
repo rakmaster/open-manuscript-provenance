@@ -87,6 +87,14 @@ Report the evaluated export and index digests, issuer, project, sequence range, 
 
 L1 is an additional finding. It never upgrades E1–E3, supplies a missing P1 deadline, or automatically satisfies a publisher rule. P1-only software MUST make no L1 claim. If a publisher requires L1, enforce a separate gate requiring a live Demonstrated result plus the publisher's predeclared evidence and disclosure requirements. Require P1 production eligibility independently. Failure of either gate blocks automated intake. Do not infer missing L1 from an unmarked older draft.
 
+### 6.1 Mandatory publisher policy
+
+Publishers requiring L1 MUST select a versioned, independently provisioned policy before inspecting the submission. Record its identifier, revision, SHA-256 digest of the canonical criteria, and effective requirements. The policy specifies the minimum number of selected exports, minimum separation of first and last token issuances, earlier file disclosure, text comparison mode and optional delay warning tolerance. These criteria do not alter the L1 evidence finding.
+
+The saved requirement triggers evaluation even when the submitter omits the index. Missing evidence blocks intake. A verifier unable to evaluate a required profile MUST withhold automated approval. Local overrides may strengthen the thresholds or disclosure requirement. They cannot weaken the policy or silently authorize text analysis. A delay warning alone does not block intake.
+
+Keep the P1 assessment separately visible. Use only the combined result for automation when L1 is mandatory. A policy digest identifies the criteria used. Publishers must authenticate the policy source and enforce the expected revision independently.
+
 ## 7. Privacy and limits
 
 An H1 file exposes the full ancestry of its selected head. Hiding an intermediate snapshot does not hide revisions included in a later H1. Stable IDs, file digests, sizes, timing and comparisons can link submissions. Preview the exact disclosure. Default to withholding earlier file contents. Retain private snapshots securely, offer export and deletion controls, and explain that already shared records cannot be recalled. No individual keystrokes, device tracking, writing schedules or S1 sessions are required.

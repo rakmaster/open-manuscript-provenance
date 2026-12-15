@@ -70,14 +70,41 @@ pub struct Criteria {
     #[serde(deserialize_with = "nullable")]
     sessions: Option<Sessions>,
     bounds: Vec<Bound>,
+    #[serde(
+        default,
+        deserialize_with = "required_profile",
+        skip_serializing_if = "Option::is_none"
+    )]
+    longitudinal: Option<longitudinal::Requirements>,
 }
+// An omitted rule is optional. Explicit null must never disable a profile.
+fn required_profile<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Option<longitudinal::Requirements>, D::Error> {
+    longitudinal::Requirements::deserialize(d).map(Some)
+}
+
 impl Criteria {
+    /// Presence of a saved L1 rule always requires combined evaluation.
+    pub fn longitudinal(&self) -> Option<&longitudinal::Requirements> {
+        self.longitudinal.as_ref()
+    }
+
     pub fn parse(bytes: &[u8]) -> Result<Self> {
         let c: Self = parse_object(bytes)?;
         ensure!(
             !c.id.trim().is_empty() && (1..=MAX).contains(&c.revision),
             "invalid criteria id or revision"
         );
+        if let Some(l) = c.longitudinal() {
+            ensure!(
+                l.minimum_points >= 2
+                    && l.minimum_points as u64 <= MAX
+                    && l.minimum_seconds <= MAX
+                    && l.delay_tolerance_seconds.is_none_or(|s| s <= MAX),
+                "invalid L1 criteria"
+            );
+        }
         let mut seen = HashSet::new();
         for b in &c.bounds {
             ensure!(
@@ -171,6 +198,7 @@ pub struct Report<'a> {
     pub policy_id: &'a str,
     pub policy_revision: u64,
     pub policy_digest: String,
+    pub criteria_digest: Option<String>,
     pub criteria: Option<&'a Criteria>,
     pub requirements: BTreeMap<String, Outcome>,
     pub subject: Subject,
@@ -382,6 +410,24 @@ pub fn report<'a>(
     history: Option<&[u8]>,
     activity: Option<&[u8]>,
 ) -> Result<Report<'a>> {
+    let mut result = component(package, export, policy, now, criteria, history, activity)?;
+    if criteria.and_then(Criteria::longitudinal).is_some() {
+        result.blockers.push("required_L1_not_evaluated");
+        result.production_eligible = false;
+    }
+    Ok(result)
+}
+
+// Only the combined verifier can consume P1 in isolation under mandatory L1 rules.
+pub(crate) fn component<'a>(
+    package: &[u8],
+    export: Option<&mut dyn Read>,
+    policy: &'a trust::Policy,
+    now: Timestamp,
+    criteria: Option<&'a Criteria>,
+    history: Option<&[u8]>,
+    activity: Option<&[u8]>,
+) -> Result<Report<'a>> {
     let actual = export.map(file_digest).transpose()?;
     let mut out = Report {
         simulation: policy.simulation(),
@@ -404,6 +450,7 @@ pub fn report<'a>(
         policy_id: &policy.id,
         policy_revision: policy.revision,
         policy_digest: hash(canonical(policy)?),
+        criteria_digest: criteria.map(canonical).transpose()?.map(hash),
         criteria,
         requirements: BTreeMap::new(),
         subject: Subject {

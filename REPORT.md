@@ -88,4 +88,4 @@ Only claim a level for the checked evidence. Do not certify a person, book's ori
 
 See the [example publisher decision and tests](examples/publisher/).
 
-A publisher may additionally require [L1 longitudinal provenance](LONGITUDINAL.md). Report and enforce it separately. E3 alone establishes no progression across snapshots.
+A publisher may additionally require [L1 longitudinal provenance](LONGITUDINAL.md). Report and enforce it separately under L1 §6.1. A standalone P1 assessment cannot authorize intake when the saved policy requires L1. Preserve the P1 level and editorial result. E3 alone establishes no progression across snapshots.

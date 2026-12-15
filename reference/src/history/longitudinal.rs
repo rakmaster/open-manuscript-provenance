@@ -43,11 +43,13 @@ pub struct Submission<'a> {
     pub activity: Option<&'a [u8]>,
 }
 
-#[derive(Default, Debug, Serialize)]
+#[derive(Default, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Requirements {
     pub minimum_points: usize,
     pub minimum_seconds: u64,
     pub require_files: bool,
+    #[serde(deserialize_with = "crate::nullable")]
     pub delay_tolerance_seconds: Option<u64>,
     /// Caller identifies all disclosed files as plain manuscript text.
     pub plain_text: bool,
@@ -231,10 +233,25 @@ pub fn report<'a>(
     criteria: Option<&'a publisher::Criteria>,
     requirements: Requirements,
 ) -> Result<Report<'a>> {
+    let mut requirements = requirements;
+    requirements.minimum_points = requirements.minimum_points.max(2);
+    if let Some(saved) = criteria.and_then(publisher::Criteria::longitudinal) {
+        requirements.minimum_points = requirements.minimum_points.max(saved.minimum_points);
+        requirements.minimum_seconds = requirements.minimum_seconds.max(saved.minimum_seconds);
+        requirements.require_files |= saved.require_files;
+        requirements.plain_text = saved.plain_text;
+        requirements.delay_tolerance_seconds = match (
+            saved.delay_tolerance_seconds,
+            requirements.delay_tolerance_seconds,
+        ) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+    }
     let pkg = parse_object::<Package>(raw);
     let n = pkg.as_ref().map_or(0, |p| p.receipts.len() as u64);
     let mut file = s.files.get(&n).copied();
-    let p1 = publisher::report(
+    let p1 = publisher::component(
         raw,
         file.as_mut().map(|f| f as &mut dyn std::io::Read),
         policy,

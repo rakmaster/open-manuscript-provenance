@@ -99,6 +99,13 @@ impl Report<'_> {
                 c.revision
             )?;
         }
+        if let Some(digest) = &self.criteria_digest {
+            writeln!(
+                page,
+                "<p>Criteria SHA-256 · <code>{}</code></p>",
+                esc(digest)
+            )?;
+        }
         for b in &self.bounds {
             writeln!(
                 page,

@@ -177,6 +177,24 @@ ess_cert_id_alg = sha256
     assert partial["unselected_ranges"] == [[3, 4]] and partial["outcome"] == "Demonstrated"
     assert "insufficient checkpoints" in partial["gate_blockers"]
     assert longitudinal(source, *middle, selection=(4, 2, 6))["outcome"] == "Inconsistent"
+    # Saved L1 applies even without an index or explicit report format.
+    editor = json.loads(Path("editor.json").read_text())
+    saved = dict(minimum_points=4, minimum_seconds=604800, require_files=True,
+                 plain_text=True, delay_tolerance_seconds=10)
+    save("editor.json", dict(editor, revision=2, longitudinal=saved))
+    required = [BIN / "omp-verify", source, folder / "6.txt", "--policy", "lab.json",
+                "--criteria", "editor.json", "--history", folder / "6.h1.json"]
+    absent = json.loads(run(*required, ok=False))
+    assert absent["p1"]["outcome"] == "Met" and absent["outcome"] == "Not demonstrated"
+    assert "requested index missing" in absent["reasons"] and not absent["intake_eligible"]
+    assert "L1 required by saved publisher criteria" in run(*required, "--report", "html", ok=False).decode()
+    strict = longitudinal(source, *middle, "--minimum-points", "2", "--minimum-seconds", "0",
+                          "--delay-tolerance-seconds", "60")
+    assert strict["requirements"] == saved and strict["outcome"] == "Demonstrated"
+    assert strict["p1"]["criteria_digest"] == absent["p1"]["criteria_digest"]
+    assert set(strict["gate_blockers"]) == {"P1 ineligible", "insufficient checkpoints",
+                                           "insufficient issuance separation", "incomplete file disclosure"}
+    save("editor.json", editor)
     save("lab.json", dict(lab, expires=utc(-1)))
     assert longitudinal(source, *middle)["outcome"] == "Undetermined"
 

@@ -64,6 +64,14 @@ impl Report<'_> {
             }
             page.push_str("</ul>");
         }
+        if self
+            .p1
+            .criteria
+            .and_then(crate::publisher::Criteria::longitudinal)
+            .is_some()
+        {
+            page.push_str("<p><b>L1 required by saved publisher criteria</b></p>");
+        }
         let req = &self.requirements;
         writeln!(
             page,

@@ -26,7 +26,7 @@ struct Args {
     #[arg(long)]
     policy: Option<PathBuf>,
     /// Canonical L1 index. Emits a private L1 and P1 report.
-    #[arg(long, requires_all=["policy","history"])]
+    #[arg(long, requires = "policy")]
     longitudinal: Option<PathBuf>,
     /// Earlier canonical H1, specified as SEQ=PATH (repeatable)
     #[arg(long, requires = "longitudinal")]
@@ -76,15 +76,22 @@ fn main() -> Result<()> {
     let activity = args.activity.as_deref().map(metadata).transpose()?;
     let report = if let Some(path) = args.policy {
         let policy = omp_verify::trust::Policy::parse(&metadata(&path)?)?;
-        if args.longitudinal.is_some() || args.report.is_some() {
+        if args.longitudinal.is_some() || args.report.is_some() || args.criteria.is_some() {
             let criteria = args
                 .criteria
                 .as_deref()
                 .map(|path| omp_verify::publisher::Criteria::parse(&metadata(path)?))
                 .transpose()?;
-            if let Some(path) = args.longitudinal {
+            let mandatory = criteria
+                .as_ref()
+                .and_then(omp_verify::publisher::Criteria::longitudinal);
+            if args.longitudinal.is_some() || mandatory.is_some() {
                 use omp_verify::longitudinal::{self, Requirements, Submission};
-                let index = metadata(&path)?;
+                ensure!(
+                    !args.plain_text || mandatory.is_none_or(|rule| rule.plain_text),
+                    "saved criteria disable plain text comparison"
+                );
+                let index = args.longitudinal.as_deref().map(metadata).transpose()?;
                 let n = serde_json::from_slice::<serde_json::Value>(&package)?["receipts"]
                     .as_array()
                     .context("missing receipts")?
@@ -110,10 +117,12 @@ fn main() -> Result<()> {
                     };
                 let mut histories = load(args.snapshot_history)?;
                 let mut files = load(args.snapshot_file)?;
-                histories.insert(n, history.context("missing history")?);
+                if let Some(h) = history {
+                    histories.insert(n, h);
+                }
                 files.insert(n, metadata(&args.export)?);
                 let s = Submission {
-                    index: Some(&index),
+                    index: index.as_deref(),
                     histories: histories.iter().map(|(&q, b)| (q, b.as_slice())).collect(),
                     files: files.iter().map(|(&q, b)| (q, b.as_slice())).collect(),
                     activity: activity.as_deref(),
@@ -143,7 +152,9 @@ fn main() -> Result<()> {
                 );
                 return Ok(());
             }
-            let format = args.report.context("missing report format")?;
+            let format = args
+                .report
+                .context("criteria require --report or --longitudinal")?;
             let mut export = match File::open(&args.export) {
                 Ok(f) => Some(f),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -168,10 +179,6 @@ fn main() -> Result<()> {
             );
             return Ok(());
         }
-        ensure!(
-            args.criteria.is_none(),
-            "criteria require --report or --longitudinal"
-        );
         omp_verify::verify_with_policy(
             &package,
             File::open(&args.export).context("opening export")?,

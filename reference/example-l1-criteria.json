@@ -1,0 +1,15 @@
+{
+  "id": "Example Press",
+  "revision": 2,
+  "minimum": "E2",
+  "history": true,
+  "sessions": null,
+  "bounds": [],
+  "longitudinal": {
+    "minimum_points": 3,
+    "minimum_seconds": 604800,
+    "require_files": false,
+    "plain_text": false,
+    "delay_tolerance_seconds": null
+  }
+}
