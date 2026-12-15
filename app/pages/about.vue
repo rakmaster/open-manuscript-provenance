@@ -25,9 +25,12 @@ useSeoMeta({
     </p>
     <h2>Who maintains OMP?</h2>
     <p>
-      The same maintainer runs OMP, Wordmill and Manuscript Witness. The specification is open to other
-      implementations, and publishers choose their own trust providers. Long-term governance remains an
-      open question.
+      The creator of OMP also created Wordmill and currently maintains the specification.
+      Anyone can implement OMP, and publishers decide which witnesses to trust.
+    </p>
+    <p>
+      The long-term goal is to transfer responsibility for maintaining the specification and
+      approving future revisions to an independent consortium.
     </p>
     <h2>Participate in the draft</h2>
     <p>

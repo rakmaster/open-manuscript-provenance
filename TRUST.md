@@ -16,7 +16,7 @@ An independent verifier MUST select policy outside the submitted evidence. A pin
 | Timestamp authority (TSA) | Independently provisioned X.509 trust anchors, permitted signer identities, operators, policy OIDs, algorithms, accepted accuracy and revocation sources |
 | Acceptance | Which receipts require direct independent bounds, any deadline and whether ordinary retirement requires pre-retirement evidence |
 
-Identify witness keys in reports by SHA-256 of the raw public key, encoded as in SPEC §9. A kid is a lookup hint scoped to its issuer. An unknown issuer or key is unresolved. An explicitly distrusted key is rejected. Neither a matching name, TLS connection, included certificate nor a successful mathematical signature establishes trust. No Wordmill or Manuscript Witness key is privileged.
+Identify witness keys in reports by SHA-256 of the raw public key, encoded as in SPEC §9. A kid is a lookup hint scoped to its issuer. An unknown issuer or key is unresolved. An explicitly distrusted key is rejected. Neither a matching name, TLS connection, included certificate nor a successful mathematical signature establishes trust. OMP grants no witness key special trust.
 
 Publishers MUST assess operational independence, including common control and access to signing keys. A different domain, certificate or corporate label alone is insufficient. A known shared operator is non-independent. Unknown control is unresolved. A TSA cannot bootstrap witness identity and a witness cannot nominate its own trusted TSA.
 

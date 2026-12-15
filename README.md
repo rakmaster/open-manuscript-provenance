@@ -21,7 +21,7 @@ Run `node examples/check.mjs` with Node.js 22 or later. No network or packages a
 
 ## Governance
 
-The same maintainer runs this project, Wordmill and Manuscript Witness. The format does not require either product. Publishers choose their own trust anchors. The specification and example are under review. Long-term governance remains open.
+The creator of OMP currently maintains the draft. The long-term goal is to transfer responsibility for the specification to an independent consortium. No application or service provider has a privileged role in verification.
 
 ## Licensing and implementation
 

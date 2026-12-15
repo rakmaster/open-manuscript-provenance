@@ -1,6 +1,6 @@
 # Implementing Open Manuscript Provenance
 
-Anyone may implement OMP for commercial or noncommercial use. The project requires no registration, membership, approval, royalties or implementation fees. You may sell proprietary software, run a competing witness, build an offline verifier or choose any service provider. You need no account with Wordmill or Manuscript Witness.
+Anyone may implement OMP for commercial or noncommercial use. The project requires no registration, membership, approval, royalties or implementation fees. You may sell proprietary software, operate a witness service, build an offline verifier or choose any service provider.
 
 ## What are you using?
 

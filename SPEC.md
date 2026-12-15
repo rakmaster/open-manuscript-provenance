@@ -1,7 +1,7 @@
 # Open Manuscript Provenance
 ## Discussion draft 0.1 · 14 December 2026
 
-This proposal defines a portable record of a specific file and its recorded history. Any writing tool, witness or verifier may implement it. No Wordmill account is needed to verify a package. The draft is unreviewed and unsuitable for certification until independently reviewed and tested.
+This proposal defines a portable record of a specific file and its recorded history. Any writing tool, witness or verifier may implement it. Anyone can verify a package with a compatible verifier. No particular application or service account is required. The draft is unreviewed and unsuitable for certification until independently reviewed and tested.
 
 ### 1. What a publisher can conclude
 
@@ -15,7 +15,7 @@ A writer controls the client. They can simulate activity, backfill local records
 - The **witness** authenticates the submitting account, assigns a random project identifier, maintains an append-only sequence and signs receipts. Writers have no direct write access to this ledger. Corrections are new entries.
 - An optional **timestamp authority** independently timestamps the digest of each signed receipt. It receives no manuscript or writing statistics.
 - The **verifier** uses issuer keys and authority trust anchors obtained independently of the author. A key supplied inside a package alone confers no trust. A publisher may run its own verifier.
-- The **publisher** decides which witnesses and authorities to accept. A Wordmill-operated witness must be identified as such.
+- The **publisher** decides which witnesses and authorities to accept. Reports must identify the operator of each witness.
 
 ### 3. Proposed wire format
 
@@ -73,7 +73,7 @@ The verifier MUST independently perform these checks.
 ### 6. Example publisher result
 
 > **Submitted file matches export 628.**
-> Wordmill signed 628 linked receipts through this export.
+> The witness operated by Example Press signed 628 linked receipts through this export.
 > Independent time evidence covers 18 receipts, including the export.
 > The author disclosed activity counts for 104 of 628 checkpoints.
 > Earlier manuscript contents were not compared. Human authorship was not assessed.
