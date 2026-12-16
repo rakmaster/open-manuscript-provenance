@@ -89,3 +89,7 @@ Only claim a level for the checked evidence. Do not certify a person, book's ori
 See the [example publisher decision and tests](examples/publisher/).
 
 A publisher may additionally require [L1 longitudinal provenance](LONGITUDINAL.md). Report and enforce it separately under L1 §6.1. A standalone P1 assessment cannot authorize intake when the saved policy requires L1. Preserve the P1 level and editorial result. E3 alone establishes no progression across snapshots.
+
+## Application evidence
+
+Apply [A1](APPLICATION.md) §§4–5 when supplied or required. Report application identity per receipt separately from E1–E3. Optional absence has no effect. Supplied invalid, rejected or unresolved A1 evidence blocks automated intake under §3.1.

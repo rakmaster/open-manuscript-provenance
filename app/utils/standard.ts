@@ -43,6 +43,13 @@ export const drafts = [
     name: 'Longitudinal provenance',
     detail: 'How to compare snapshots observed at different points in time.',
   },
+  {
+    file: 'APPLICATION',
+    path: '/specification/a1',
+    code: 'A1',
+    name: 'Application identity',
+    detail: 'Which application submitted a checkpoint and how to verify that claim.',
+  },
 ]
 export const policies = [
   { file: 'IMPLEMENTATION-POLICY', path: '/about/implementation', name: 'Implementation policy' },

@@ -131,3 +131,7 @@ The [two-receipt example](examples/) fixes the byte conventions for a draft foll
 ### 14. Longitudinal provenance
 
 [L1](LONGITUDINAL.md) selects multiple H1 pairs from one chain using a separate disclosure index. It checks continuity and separation of independent timestamp observations without changing the package format or P1 levels.
+
+### 15. Application identification and verification
+
+[A1](APPLICATION.md) optionally identifies the submitting application at individual checkpoints. It distinguishes client declarations from submissions signed by trusted application keys. Earlier editing tools remain unknown without separate evidence.

@@ -8,7 +8,7 @@ export default defineContentConfig({
       source: {
         cwd: fileURLToPath(new URL('.', import.meta.url)),
         include:
-          '{SPEC,HISTORY,ACTIVITY,TRUST,REPORT,LONGITUDINAL,IMPLEMENTATION-POLICY,PATENT-POLICY,CONTRIBUTING}.md',
+          '{SPEC,HISTORY,ACTIVITY,TRUST,REPORT,LONGITUDINAL,APPLICATION,IMPLEMENTATION-POLICY,PATENT-POLICY,CONTRIBUTING}.md',
         prefix: '/',
       },
     }),
